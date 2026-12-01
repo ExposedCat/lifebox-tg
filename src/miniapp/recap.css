@@ -125,6 +125,9 @@ h1 {
 	-webkit-background-clip: text;
 	background-clip: text;
 	color: transparent;
+	/* Room for the last glyph, which overhangs its tightened advance. */
+	padding-right: .12em;
+	margin-right: -.04em;
 }
 .unit {
 	font-size: clamp(17px, 4.6vw, 24px);
@@ -159,7 +162,7 @@ h1 {
 	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: clamp(10px, 2vh, 18px) clamp(10px, 3.5vw, 18px);
 	align-content: start;
-	width: min(100%, calc((var(--vh) - 400px) * 0.88));
+	width: min(100%, calc((var(--vh) - 450px) * 0.88));
 	min-width: min(100%, 250px);
 	margin-inline: auto;
 }
@@ -203,25 +206,15 @@ h1 {
 .dim .grid .run {
 	box-shadow: 0 0 8px -1px var(--c);
 }
-.tools {
-	margin-top: 14px;
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: 4px 16px;
-}
 .legend {
 	display: flex;
 	align-items: center;
 	gap: 5px 11px;
+	justify-content: center;
 	flex-wrap: wrap;
-	margin-top: 12px;
+	margin-top: 14px;
 	font-size: 11px;
 	color: var(--muted);
-}
-.tools .legend {
-	margin-top: 0;
 }
 .legend span {
 	display: inline-flex;
@@ -236,14 +229,17 @@ h1 {
 	background: var(--c);
 }
 .seg {
-	display: inline-flex;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
 	position: relative;
-	gap: 17px;
+	margin-top: 10px;
+	border-bottom: 1px solid var(--line);
 }
 .seg button {
-	padding: 10px 0;
+	padding: 14px 0 12px;
 	color: #929292;
-	font-size: 13px;
+	font-size: 16px;
+	transition: color .26s;
 }
 .seg button[aria-pressed="true"] {
 	color: #e8f4ec;
@@ -253,87 +249,32 @@ h1 {
 	position: absolute;
 	left: var(--left, 0px);
 	width: var(--width, 0px);
-	bottom: 4px;
-	height: 1.5px;
+	bottom: -1px;
+	height: 2px;
 	background: #a4d6be;
 	box-shadow: 0 0 8px #50c6b0;
 	transition: left .26s ease, width .26s ease;
 }
 
-/* Daily bars diverging from the 0 line. */
-.days {
-	position: relative;
-	flex: 1;
-	min-height: 0;
-	margin-left: 26px;
+/* Daily line for a stretch. */
+.lineplot {
+	display: block;
+	width: 100%;
+	height: auto;
+	max-height: 38vh;
 }
-.levels {
-	position: absolute;
-	inset: 0;
-	pointer-events: none;
+.lineplot text {
+	fill: var(--muted);
+	font: 11px system-ui;
 }
-.levels span {
-	position: absolute;
-	left: -26px;
-	right: 0;
-	height: 1px;
-	font-size: 10px;
-	line-height: 0;
-	color: #6b6b68;
-	background: linear-gradient(90deg, transparent 22px, #161617 22px);
+.lineplot .trace {
+	animation: fade-in .7s .15s ease both;
 }
-.levels span.zero {
-	background: linear-gradient(90deg, transparent 22px, #343436 22px);
-}
-.bars {
-	position: absolute;
-	inset: 0;
-	display: flex;
-	gap: clamp(1px, 1.4%, 4px);
-}
-.dense .bars {
-	gap: 1px;
-}
-.bars i {
-	flex: 1;
-	position: relative;
-	min-width: 0;
-}
-.bars i::before {
-	content: "";
-	position: absolute;
-	inset-inline: 0;
-	background: var(--c);
-	border-radius: 3px;
-	box-shadow: 0 0 10px -3px var(--c);
-	animation: grow .6s calc(min(var(--i), 60) * 14ms + 120ms)
+.lineplot circle {
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: pop .45s calc(var(--i) * 12ms + 120ms)
 		cubic-bezier(0.2, 0.75, 0.2, 1) both;
-}
-.dense .bars i::before {
-	border-radius: 1px;
-	box-shadow: none;
-}
-.bars .up::before {
-	bottom: 50%;
-	height: calc(var(--h) * 50%);
-	transform-origin: bottom;
-}
-.bars .down::before {
-	top: 50%;
-	height: calc(var(--h) * 50%);
-	transform-origin: top;
-}
-.bars .zero::before {
-	top: calc(50% - 2px);
-	height: 4px;
-	opacity: 0.8;
-}
-.ends {
-	display: flex;
-	justify-content: space-between;
-	margin: 10px 0 0 26px;
-	font-size: 11px;
-	color: var(--muted);
 }
 
 /* Vertical columns: ratings, weekdays, months, years. */
@@ -412,6 +353,9 @@ h1 {
 	color: var(--muted);
 	white-space: nowrap;
 }
+.focus .col:not(.lead) .well > i {
+	opacity: 0.38;
+}
 .thin .col .top,
 .thin .col .label {
 	font-size: 11px;
@@ -465,6 +409,54 @@ h1 {
 	margin-top: 16px;
 	color: #b4d7c6;
 	text-underline-offset: 4px;
+}
+.control {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding-block: 4px 8px;
+}
+.marks,
+.arrows {
+	display: flex;
+	align-items: center;
+}
+.marks {
+	flex-wrap: wrap;
+}
+.marks button {
+	height: 40px;
+	padding: 2px;
+}
+.marks i {
+	display: block;
+	width: 6px;
+	height: 2px;
+	background: #474747;
+	transition: width .25s, background .25s;
+}
+.marks [aria-current="true"] i {
+	width: 15px;
+	background: #b4d7c6;
+}
+.arrows button {
+	width: 44px;
+	height: 44px;
+	display: grid;
+	place-items: center;
+}
+.arrows button:disabled {
+	opacity: 0.23;
+}
+.arrows svg {
+	width: 24px;
+	height: 24px;
+}
+@keyframes fade-in {
+	from {
+		opacity: 0;
+	}
 }
 @keyframes rise-in {
 	from {

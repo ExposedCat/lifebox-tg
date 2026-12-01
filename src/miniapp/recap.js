@@ -1,5 +1,5 @@
 import { startAurora } from './aurora.js'
-import { buildRecap, distribution, sum } from './metrics.js'
+import { buildRecap, distribution, sum, weekdays } from './metrics.js'
 
 const $ = q => document.querySelector(q)
 const palette = ['#da84aa', '#edaa8c', '#909bb6', '#d3eca0', '#50c6b0'],
@@ -67,7 +67,9 @@ const titles = {
 	after0: afterTitles[0],
 	after1: afterTitles[1],
 	after2: afterTitles[2],
-	week: 'Weekdays',
+	weekBest: 'Best weekday',
+	weekUsual: 'Most usual weekday',
+	weekWorst: 'Toughest weekday',
 	month: 'Months',
 	year: 'Year over year'
 }
@@ -105,22 +107,39 @@ function columns(items, className = '') {
 	return `<div class="plot grow"><div class="columns ${className}">${cols.join('')}</div></div>`
 }
 
-/** Daily ratings of a run, drawn as bars diverging from the 0 line. */
-function dayBars(start, end) {
-	const values = recap.days.slice(start, end + 1)
-	const bars = values.map((v, j) => {
-		const kind = v > 0 ? 'up' : v < 0 ? 'down' : 'zero'
-		return `<i class="${kind}" style="--h:${Math.abs(v) / 2};--c:${labelColor(v)};--i:${j}" title="${formatDay(start + j)} · ${signed(v)}"></i>`
+/** Daily ratings of a run as a line with a dot per day. */
+function strip(left, right) {
+	const points = recap.days.slice(left, right + 1),
+		width = 432,
+		height = 150,
+		step = (width - 35) / Math.max(1, points.length - 1),
+		y = v => 75 - v * 31
+	const lines = [],
+		dots = []
+	let segment = []
+	const finish = () => {
+		if (segment.length > 1)
+			lines.push(
+				`<polyline points="${segment.join(' ')}" fill="none" stroke="#525651" stroke-width="1.25" stroke-linejoin="round"/>`
+			)
+		segment = []
+	}
+	points.forEach((v, j) => {
+		if (v === null) return finish()
+		const x = 25 + j * step
+		segment.push(`${x},${y(v)}`)
+		dots.push(
+			`<circle cx="${x}" cy="${y(v)}" r="${points.length > 60 ? 2 : 3.6}" fill="${labelColor(v)}" style="--i:${Math.min(j, 60)}"><title>${formatDay(left + j)} · ${signed(v)}</title></circle>`
+		)
 	})
-	const levels = [2, 1, 0, -1, -2]
+	finish()
+	const grid = [2, 1, 0, -1, -2]
 		.map(
-			(v, j) =>
-				`<span style="top:${j * 25}%" class="${v === 0 ? 'zero' : ''}">${signed(v)}</span>`
+			v =>
+				`<text x="0" y="${y(v) + 4}">${signed(v)}</text><line x1="25" x2="${width - 10}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? '#3e3e3f' : '#1b1b1c'}"/>`
 		)
 		.join('')
-	return `<div class="plot grow"><div class="days ${values.length > 40 ? 'dense' : ''}" role="img" aria-label="Daily ratings ${range(start, end)}">
-		<div class="levels">${levels}</div><div class="bars" style="--n:${values.length}">${bars.join('')}</div></div>
-		<div class="ends"><span>${formatDay(start)}</span><span>${formatDay(end)}</span></div></div>`
+	return `<div class="plot"><svg class="lineplot" viewBox="0 0 ${width} ${height}" role="img" aria-label="Daily ratings ${range(left, right)}">${grid}<g class="trace">${lines.join('')}</g>${dots.join('')}</svg></div>`
 }
 
 function monthGrid() {
@@ -162,12 +181,12 @@ function calendarScreen() {
 	const toggle = run
 		? `<div class="seg" role="group" aria-label="Calendar highlight">
 			<button data-mode="all" aria-pressed="${!streakOn}">All days</button>
-			<button data-mode="run" aria-pressed="${streakOn}">Biggest stretch · ${run[1] - run[0] + 1}d</button>
+			<button data-mode="run" aria-pressed="${streakOn}">Streak</button>
 		</div>`
 		: ''
 	return `${big(values.length, 'days rated')}
 		<div class="plot months ${streakOn ? 'dim' : ''}">${monthGrid()}</div>
-		<div class="tools">${legend()}${toggle}</div>`
+		${legend()}${toggle}`
 }
 
 function stretchScreen(key) {
@@ -177,7 +196,7 @@ function stretchScreen(key) {
 	const values = recap.days.slice(start, end + 1)
 	const counts = distribution(values)
 	const sub = bright
-		? `<strong>${length} good days in a row</strong>, every one rated +1 or +2.<br>${range(start, end)}`
+		? `<strong>${length} good days in a row</strong>.<br>${range(start, end)}`
 		: `You rated <strong>${length} days in a row</strong> without missing one.<br>${range(start, end)}`
 	const facts = bright
 		? [
@@ -191,7 +210,7 @@ function stretchScreen(key) {
 				['Usual', counts[2]],
 				['Rough', counts[0] + counts[1]]
 			]
-	return heading(titles[key], sub) + dayBars(start, end) + stats(facts)
+	return heading(titles[key], sub) + strip(start, end) + stats(facts)
 }
 
 function ratingScreen() {
@@ -235,14 +254,16 @@ function afterScreen(index) {
 		[neutral, 'Neutral', palette[2]],
 		[up + high, 'Positive', palette[4]]
 	]
-	const outcomes = [neutral + up + high, neutral, up + high]
-	const labels = ['neutral or positive', 'neutral', 'positive']
 	const max = Math.max(...groups.map(([n]) => n))
+	const common = groups
+		.filter(([n]) => n === max)
+		.map(([, label]) => label.toLowerCase())
+	const description =
+		common.length === 3
+			? `The next day was negative, neutral and positive equally often, ${max} times each.`
+			: `The next day was most often <strong>${common.join(' or ')}</strong>: ${max} of ${plural(values.length, 'occasion')}${common.length > 1 ? ' each' : ''}.`
 	return (
-		heading(
-			afterTitles[index],
-			`On ${outcomes[index]} of ${plural(values.length, 'occasion')}, the next day was <strong>${labels[index]}</strong>.`
-		) +
+		heading(afterTitles[index], description) +
 		columns(
 			groups.map(([n, label, color]) => ({
 				h: max ? n / max : 0,
@@ -257,34 +278,42 @@ function afterScreen(index) {
 	)
 }
 
-function weekdayScreen() {
-	const positives = recap.weekly.map(days => days.filter(v => v > 0).length)
-	const rates = positives.map((n, i) => n / recap.weekly[i].length)
-	const high = Math.max(...rates),
-		leaders = week.filter((_, i) => rates[i] === high)
-	const percentage = Math.round(high * 100)
-	let title = 'An even week',
-		description = `Every weekday had <strong>${percentage}% positive ratings</strong>.`
-	if (leaders.length === 1) {
-		const index = rates.indexOf(high)
-		title = `${leaders[0]}s`
-		description = `You rated <strong>${positives[index]}/${recap.weekly[index].length} ${title} positively</strong>.`
-	} else if (leaders.length < 7) {
-		title = 'A shared lead'
-		description = `${leaders.join(', ')} tied at <strong>${percentage}% positive</strong>.`
+const days = indices => indices.map(i => `${week[i]}s`).join(', ')
+function weekdayScreen(kind) {
+	const standings = weekdays(recap.weekly)
+	const usual = kind === 'Usual'
+	const leads =
+		standings[{ Best: 'best', Usual: 'usualest', Worst: 'worst' }[kind]]
+	const scores = usual ? standings.usual : standings.averages
+	const show = score =>
+		usual ? `${Math.round(score * 100)}%` : signed(score.toFixed(2))
+	const value = `<strong>${show(scores[leads[0]])}</strong>`
+	const several = leads.length > 1
+	let title = days(leads),
+		description = {
+			Best: `Your best ${several ? 'weekdays' : 'weekday'}, averaging ${value}.`,
+			Usual: `Your most neutral ${several ? 'weekdays' : 'weekday'}: ${value} rated 0.`,
+			Worst: `Your toughest ${several ? 'weekdays' : 'weekday'}, averaging ${value}.`
+		}[kind]
+	if (leads.length === 7) {
+		title = 'Perfect Consistency!'
+		description = usual
+			? `Every weekday had ${value} rated 0.`
+			: `Every weekday averaged ${value}.`
 	}
 	return (
 		heading(title, description) +
 		columns(
-			rates.map((rate, i) => ({
-				h: rate,
-				color: rate === high ? palette[4] : '#3d4a47',
-				top: `${Math.round(rate * 100)}%`,
+			recap.weekly.map((values, i) => ({
+				h: 1,
+				segments: distribution(values).map((n, j) => [n, palette[j]]),
+				top: show(scores[i]),
 				label: week[i].slice(0, 2),
-				lead: rate === high
+				lead: leads.includes(i)
 			})),
-			'scale'
-		)
+			'focus'
+		) +
+		legend(false)
 	)
 }
 
@@ -346,10 +375,10 @@ function yearScreen() {
 function screen(key) {
 	if (key.startsWith('stretch') || key === 'bright') return stretchScreen(key)
 	if (key.startsWith('after')) return afterScreen(Number(key.at(-1)))
+	if (key.startsWith('week')) return weekdayScreen(key.slice(4))
 	return {
 		cal: calendarScreen,
 		mix: ratingScreen,
-		week: weekdayScreen,
 		month: monthScreen,
 		year: yearScreen
 	}[key]()

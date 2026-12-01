@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { buildRecap } from './metrics.js'
+import { buildRecap, weekdays } from './metrics.js'
 
 const recap = days => buildRecap({ year: 2024, days, prior: null })
 
@@ -42,7 +42,17 @@ test('brightest streak counts only consecutive +1/+2 days', () => {
 	expect(recap([1, 0, 1, 0]).keys.includes('bright')).toBe(false)
 })
 
-test('weekday screen needs eight ratings per weekday and some positives', () => {
-	expect(recap(Array(365).fill(-1)).keys.includes('week')).toBe(false)
-	expect(recap(Array(365).fill(1)).keys.includes('week')).toBe(true)
+test('weekday screens need eight ratings per weekday and collapse when even', () => {
+	const weekKeys = days => recap(days).keys.filter(k => k.startsWith('week'))
+	expect(weekKeys(Array(50).fill(1))).toEqual([])
+	expect(weekKeys(Array(365).fill(-1))).toEqual(['weekBest'])
+	// 2024-01-01 is a Monday: Mondays +2, Sundays −1, everything else 0.
+	const days = Array.from({ length: 366 }, (_, i) =>
+		i % 7 === 0 ? 2 : i % 7 === 6 ? -1 : 0
+	)
+	expect(weekKeys(days)).toEqual(['weekBest', 'weekUsual', 'weekWorst'])
+	const week = weekdays(recap(days).weekly)
+	expect(week.best).toEqual([0])
+	expect(week.worst).toEqual([6])
+	expect(week.usualest).toEqual([1, 2, 3, 4, 5])
 })

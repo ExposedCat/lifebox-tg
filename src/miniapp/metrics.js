@@ -7,6 +7,27 @@ export const distribution = values => {
 }
 
 const length = ([start, end]) => end - start + 1
+const round = x => Math.round(x * 100) / 100
+const leaders = (scores, pick) => {
+	const target = pick(...scores)
+	return scores.flatMap((score, i) => (score === target ? [i] : []))
+}
+
+/**
+ * Weekday standings by score: best and toughest by average rating (rounded to
+ * two decimals so near-ties read as ties), most usual by share of 0 ratings.
+ */
+export function weekdays(weekly) {
+	const averages = weekly.map(v => round(sum(v) / v.length))
+	const usual = weekly.map(v => round(v.filter(x => x === 0).length / v.length))
+	return {
+		averages,
+		usual,
+		best: leaders(averages, Math.max),
+		usualest: leaders(usual, Math.max),
+		worst: leaders(averages, Math.min)
+	}
+}
 
 /** Consecutive calendar days whose value passes `keep`, as [start, end] index pairs. */
 export function runs(days, keep) {
@@ -61,8 +82,15 @@ export function buildRecap({ year, days, prior }) {
 		next.forEach((following, i) => {
 			if (following.length) keys.push('after' + i)
 		})
-		if (weekly.every(v => v.length >= 8) && counts[3] + counts[4] > 0)
-			keys.push('week')
+		if (weekly.every(v => v.length >= 8)) {
+			const week = weekdays(weekly)
+			keys.push('weekBest')
+			// When every weekday averages the same, one "Perfect Consistency!" screen says it all.
+			if (week.best.length < 7) {
+				if (counts[2]) keys.push('weekUsual')
+				keys.push('weekWorst')
+			}
+		}
 		if (monthly.filter(v => v.length).length > 1) keys.push('month')
 		if (prior) keys.push('year')
 	}
