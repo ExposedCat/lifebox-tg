@@ -54,4 +54,4 @@ The dedicated `lifebox_tailscale` Compose service publishes HTTPS through
 Tailscale Funnel. On first deployment, authorize the new device using its
 Tailscale login link. Its identity persists in the `lifebox-tailscale-state`
 volume. Use the root HTTPS URL from `podman exec lifebox_tailscale tailscale
-funnel status` as the URL of the existing BotFather mini app named `wrapped`.
+funnel status` as the Main Mini App URL for `@Lifebox_Robot` in BotFather.

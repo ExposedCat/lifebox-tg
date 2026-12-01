@@ -3,7 +3,7 @@
 		"started": "Hello, ${username}!\nThis bot is the only one who cares about your life\nSee your /profile\nSee your life quality /history",
 		"wrappedExplanation": "Your recap uses one vote per calendar day. Streaks count consecutive rated days. The brightest stretch is the highest-rated 14-day period with at least 10 votes. Next-day comparisons use consecutive calendar days.",
 		"wrappedEmpty": "You have no rated days in ${year}. Vote in a daily poll to start your history.",
-		"wrapped": "<a href=\"https://t.me/Lifebox_Robot/wrapped\">Open your ${year} Wrapped</a>"
+		"wrapped": "Open your ${year} Wrapped"
 	},
 	"board": {
 		"chat": "Chat",

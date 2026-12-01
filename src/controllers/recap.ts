@@ -1,4 +1,4 @@
-import { Composer } from 'grammy'
+import { Composer, InlineKeyboard } from 'grammy'
 
 import { WRAPPED_YEAR, hasWrappedVotes } from '../services/statistics/recap.ts'
 import type { CustomContext } from '../types/index.ts'
@@ -12,13 +12,15 @@ recapController
 			await ctx.text('state.wrappedEmpty', { year: WRAPPED_YEAR })
 			return
 		}
-		await ctx.text(
-			'state.wrapped',
-			{ year: WRAPPED_YEAR },
-			{
-				link_preview_options: { is_disabled: true }
-			}
-		)
+		const year = WRAPPED_YEAR
+		const label = ctx.i18n.t('state.wrapped', { year })
+		const keyboard = new InlineKeyboard()
+		if (ctx.chat.type === 'private') {
+			keyboard.webApp(label, 'https://lifebox.mercat-pumpkinseed.ts.net/')
+		} else {
+			keyboard.url(label, `https://t.me/${ctx.me.username}?startapp`)
+		}
+		await ctx.reply(`LifeBox Wrapped · ${year}`, { reply_markup: keyboard })
 	})
 
 export { recapController }

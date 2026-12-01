@@ -421,7 +421,7 @@ function showMessage(title, description, action) {
 	if (action) slide.append(action)
 }
 const openBot = document.createElement('a')
-openBot.href = 'https://t.me/Lifebox_Robot/wrapped'
+openBot.href = 'https://t.me/Lifebox_Robot?startapp'
 openBot.textContent = 'Open in Telegram'
 openBot.className = 'action'
 async function loadRecap() {
