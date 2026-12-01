@@ -1,9 +1,9 @@
 {
 	"state": {
 		"started": "Hello, ${username}!\nThis bot is the only one who cares about your life\nSee your /profile\nSee your life quality /history",
-		"recap-2024-explanation": "- Days rated: you rated this number of days\n- Average day rate: an average of all your rates since 2024.01.01\n- Happiness: comparison of your average rate to the average rate of all other users\n- Happiest and worst months: months with your highest and lowest (average) rates\n- In a row: number of days when your life quality* was raising/falling/remaining the same.\n\n*Life quality of a given day is an average rate of this and 6 previous days",
+		"wrappedExplanation": "Your recap uses one vote per calendar day. Streaks count consecutive rated days. The brightest stretch is the highest-rated 14-day period with at least 10 votes. Next-day comparisons use consecutive calendar days.",
 		"wrappedEmpty": "You have no rated days in ${year}. Vote in a daily poll to start your history.",
-		"wrapped": "Press the button above to view<a href=\"https://t.me/Lifebox_Robot/wrapped\"> </a>${year} Wrapped"
+		"wrapped": "<a href=\"https://t.me/Lifebox_Robot/wrapped\">Open your ${year} Wrapped</a>"
 	},
 	"board": {
 		"chat": "Chat",

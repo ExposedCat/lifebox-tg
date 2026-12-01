@@ -1,35 +1,54 @@
+import { join } from 'node:path'
 import { WRAPPED_YEAR, getUserRecap } from '../services/statistics/recap.ts'
+import { verifiedUser } from '../services/telegram/miniapp-auth.ts'
 import type { Database } from '../types/index.ts'
 
-// The Wrapped mini app reads `ok`/`error` from the body, so failures keep
-// answering 200 with `ok: false`.
-const reply = (body: { ok: boolean; data: unknown; error: string | null }) =>
-	Response.json(body, {
-		headers: { 'Content-Type': 'application/json; charset=UTF-8' }
+const assets = new Map(
+	Object.entries({
+		'/': 'index.html',
+		'/recap.css': 'recap.css',
+		'/recap.js': 'recap.js',
+		'/aurora.js': 'aurora.js',
+		'/metrics.js': 'metrics.js'
 	})
+)
+const headers = {
+	'Cache-Control': 'private, no-store',
+	'X-Content-Type-Options': 'nosniff',
+	'Referrer-Policy': 'no-referrer'
+}
 
-export function startApi(database: Database, port: number) {
-	const server = Bun.serve({
+export function startApi(database: Database, port: number, token: string) {
+	return Bun.serve({
 		port,
+		maxRequestBodySize: 16384,
 		async fetch(request) {
-			const userId = Number(new URL(request.url).searchParams.get('user_id'))
-			if (!Number.isSafeInteger(userId) || userId <= 0) {
-				return reply({ ok: false, data: null, error: 'Unauthorized' })
+			const path = new URL(request.url).pathname
+			const asset = assets.get(path)
+			if (asset && ['GET', 'HEAD'].includes(request.method)) {
+				const file = Bun.file(join(import.meta.dir, '../miniapp', asset))
+				return new Response(request.method === 'HEAD' ? null : file, {
+					headers: { ...headers, 'Content-Type': file.type }
+				})
 			}
+			if (path !== '/api/recap')
+				return new Response(null, { status: 404, headers })
+			if (request.method !== 'POST')
+				return new Response(null, {
+					status: 405,
+					headers: { ...headers, Allow: 'POST' }
+				})
+			const userId = verifiedUser(await request.text(), token)
+			if (!userId) return new Response(null, { status: 401, headers })
 			try {
-				const recap = await getUserRecap(database, userId, WRAPPED_YEAR)
-				if (!recap)
-					return reply({
-						ok: false,
-						data: null,
-						error: `You have no rated days in ${WRAPPED_YEAR}. Vote in a daily poll to start your history.`
-					})
-				return reply({ ok: true, data: recap, error: null })
-			} catch (error) {
-				return reply({ ok: false, data: null, error: `${error}` })
+				return Response.json(
+					await getUserRecap(database, userId, WRAPPED_YEAR),
+					{ headers }
+				)
+			} catch {
+				console.error('Failed to load Wrapped from the database')
+				return new Response(null, { status: 503, headers })
 			}
 		}
 	})
-	console.info(`LifeBox API is started on port ${server.port}`)
-	return server
 }

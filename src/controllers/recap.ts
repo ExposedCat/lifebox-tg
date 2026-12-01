@@ -16,11 +16,7 @@ recapController
 			'state.wrapped',
 			{ year: WRAPPED_YEAR },
 			{
-				link_preview_options: {
-					is_disabled: false,
-					prefer_large_media: true,
-					show_above_text: true
-				}
+				link_preview_options: { is_disabled: true }
 			}
 		)
 	})

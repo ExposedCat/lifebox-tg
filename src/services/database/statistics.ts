@@ -1,8 +1,7 @@
 import { sql } from 'kysely'
 
-import { pollCalendar } from '../../helpers/calendar.ts'
 import { mean } from '../../helpers/math.ts'
-import type { Database, DayRate } from '../../types/index.ts'
+import type { Database } from '../../types/index.ts'
 
 export type UserAverage = {
 	userId: number
@@ -67,65 +66,4 @@ export async function getAverageLifeQuality(
 		.select(eb => eb.fn.avg<number | null>('tenths').as('meanTenths'))
 		.executeTakeFirstOrThrow()
 	return Math.round(row.meanTenths ?? 0) / 10
-}
-
-/** Complete rates (date and value set) in `[since, to)`, oldest first. */
-export async function getRatesInRange(
-	database: Database,
-	userId: number,
-	since: Date,
-	to: Date
-): Promise<DayRate[]> {
-	const rows = await database
-		.selectFrom('day_rates')
-		.select(['poll_id', 'date', 'value'])
-		.where('user_id', '=', userId)
-		.where('date', '>=', since.getTime())
-		.where('date', '<', to.getTime())
-		.where('value', 'is not', null)
-		.orderBy('date')
-		.orderBy('rate_index')
-		.$narrowType<{ date: number; value: number }>()
-		.execute()
-	return rows.map(row => ({
-		pollId: row.poll_id,
-		date: new Date(row.date),
-		value: row.value
-	}))
-}
-
-/** Mean rate in `[since, to)` across everyone or one user; NaN if none. */
-export async function getAverageRateInRange(
-	database: Database,
-	userId: number | null,
-	since: Date,
-	to: Date
-) {
-	let query = database
-		.selectFrom('day_rates')
-		.select(eb => eb.fn.avg<number | null>('value').as('average'))
-		.where('date', '>=', since.getTime())
-		.where('date', '<', to.getTime())
-		.where('value', 'is not', null)
-	if (userId !== null) {
-		query = query.where('user_id', '=', userId)
-	}
-	const row = await query.executeTakeFirst()
-	return row?.average ?? Number.NaN
-}
-
-/** Groups chronologically ordered rates by poll calendar month. */
-export function groupRatesByMonth(rates: DayRate[]) {
-	const months = new Map<string, DayRate[]>()
-	for (const rate of rates) {
-		const key = pollCalendar(rate.date).toFormat('yyyy-MM')
-		const monthRates = months.get(key)
-		if (monthRates) monthRates.push(rate)
-		else months.set(key, [rate])
-	}
-	return [...months.values()].map(monthRates => ({
-		date: monthRates[0].date,
-		rates: monthRates,
-		average: mean(monthRates.map(rate => rate.value))
-	}))
 }

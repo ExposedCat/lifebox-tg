@@ -14,5 +14,23 @@ services:
     volumes:
       - lifebox-sqlite-data:/data
 
+  tailscale:
+    image: docker.io/tailscale/tailscale:stable
+    container_name: lifebox_tailscale
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TS_HOSTNAME: lifebox
+      TS_AUTH_ONCE: "true"
+      TS_ACCEPT_DNS: "false"
+      TS_USERSPACE: "true"
+      TS_BOOT_TIMEOUT: 30m
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /etc/tailscale/serve.json
+    volumes:
+      - lifebox-tailscale-state:/var/lib/tailscale
+      - ./tailscale/config:/etc/tailscale:ro,Z
+
 volumes:
+  lifebox-tailscale-state:
   lifebox-sqlite-data:

@@ -43,3 +43,15 @@ The API is exposed on `http://localhost:8081`. The loopback-only port mapping in
 SQLite is stored at `SQLITE_PATH` (default: `telegram-bot.sqlite`). Compose
 persists `/data/lifebox.sqlite` in the `lifebox-sqlite-data` volume. Do not run
 `podman compose down -v` unless the SQLite database should also be deleted.
+
+## Wrapped mini app
+
+The bot serves the recap UI at `/` and accepts signed Telegram launch data at
+`POST /api/recap`. The recap uses the same Prague calendar and edition year
+as the bot’s `/wrapped` command. A plain browser visit offers a Telegram link.
+
+The dedicated `lifebox_tailscale` Compose service publishes HTTPS through
+Tailscale Funnel. On first deployment, authorize the new device using its
+Tailscale login link. Its identity persists in the `lifebox-tailscale-state`
+volume. Use the root HTTPS URL from `podman exec lifebox_tailscale tailscale
+funnel status` as the URL of the existing BotFather mini app named `wrapped`.

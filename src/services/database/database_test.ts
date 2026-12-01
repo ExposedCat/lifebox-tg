@@ -104,16 +104,8 @@ describe('getUserRecap', () => {
 		await updateUserDayRate(db, 2, 'B', 'p1', -2, new Date(2025, 0, 10))
 
 		const recap = await getUserRecap(db, 1, 2025)
-		if (!recap) throw new Error('Expected recap for rated year')
-		expect(recap.days).toBe(3)
-		expect(recap.average).toBe(1)
-		expect(recap.commonAverage).toBe(0.25)
-		expect(recap.averagePrev).toBe(-1)
-		expect(recap.rateStreak).toBe(2)
-		expect(recap.positiveStreak).toBe(2)
-		expect(recap.rawMonths.map(month => month.average)).toEqual([1.5, 0])
-		expect(recap.happiestMonth).toEqual({ index: 0, value: 1.5 })
-		expect(recap.worstMonth).toEqual({ index: 2, value: 0 })
+		expect(recap.days.filter(v => v !== null)).toEqual([2, 1, 0])
+		expect(recap.prior).toEqual([0, 1])
 	})
 })
 
@@ -172,14 +164,15 @@ test('Wrapped uses Prague calendar days for the year, months and autumn streak',
 		)
 	}
 	const recap = await getUserRecap(db, 1, 2025)
-	expect(recap?.days).toBe(4)
-	expect(recap?.rawMonths.map(group => group.rates.length)).toEqual([1, 1, 2])
-	expect(recap?.happiestMonth).toEqual({ index: 1, value: 2 })
-	expect(recap?.rateStreak).toBe(2)
+	expect(recap.days.filter(v => v !== null)).toEqual([0, 2, 0, 0])
+	expect(recap.days[31]).toBe(2)
+	expect(recap.days.slice(298, 300)).toEqual([0, 0])
 	expect(await hasWrappedVotes(db, 1)).toBe(true)
 	await updateUserDayRate(db, 2, 'Bob', 'old', 1, new Date(dates[0]))
 	expect(await hasWrappedVotes(db, 2)).toBe(false)
-	expect(await getUserRecap(db, 2, 2025)).toBeNull()
+	expect(
+		(await getUserRecap(db, 2, 2025)).days.every(value => value === null)
+	).toBe(true)
 })
 
 describe('group settings', () => {

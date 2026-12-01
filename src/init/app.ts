@@ -14,7 +14,7 @@ export async function startApp() {
 
 	let api: ReturnType<typeof startApi>
 	try {
-		api = startApi(database, APP_ENV.API_PORT)
+		api = startApi(database, APP_ENV.API_PORT, APP_ENV.TOKEN)
 	} catch (error) {
 		console.error('Error occurred while starting the API:', error)
 		process.exit(3)
