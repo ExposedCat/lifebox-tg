@@ -76,7 +76,7 @@ const monthCells = () => {
 			let cells = ''
 			for (let k = 0; k < 31; k++) {
 				const i = offset + k
-				cells += `<i class="dot ${k >= len ? 'hidden-day' : marked(i) ? 'selected' : ''}" style="--c:${labelColor(recap.days[i] ?? null)}" title="${k < len ? formatDay(i) + ' · ' + (recap.days[i] === null ? 'Unrated' : signed(recap.days[i])) : ''}"></i>`
+				cells += `<i class="dot ${k >= len ? 'hidden-day' : marked(i) ? 'selected' : ''}" style="--c:${labelColor(recap.days[i] ?? null)}" title="${k < len ? formatDay(i) + ' · ' + (i >= recap.days.length ? 'Upcoming' : recap.days[i] === null ? 'Unrated' : signed(recap.days[i])) : ''}"></i>`
 			}
 			const active = recap.streaks.some(
 				([l, r]) => offset <= r && offset + len > l

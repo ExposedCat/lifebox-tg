@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { WRAPPED_YEAR, getUserRecap } from '../services/statistics/recap.ts'
+import { getUserRecap, wrappedYear } from '../services/statistics/recap.ts'
 import { verifiedUser } from '../services/telegram/miniapp-auth.ts'
 import type { Database } from '../types/index.ts'
 
@@ -41,8 +41,9 @@ export function startApi(database: Database, port: number, token: string) {
 			const userId = verifiedUser(await request.text(), token)
 			if (!userId) return new Response(null, { status: 401, headers })
 			try {
+				const now = new Date()
 				return Response.json(
-					await getUserRecap(database, userId, WRAPPED_YEAR),
+					await getUserRecap(database, userId, wrappedYear(now), now),
 					{ headers }
 				)
 			} catch {

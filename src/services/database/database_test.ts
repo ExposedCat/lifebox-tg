@@ -167,9 +167,9 @@ test('Wrapped uses Prague calendar days for the year, months and autumn streak',
 	expect(recap.days.filter(v => v !== null)).toEqual([0, 2, 0, 0])
 	expect(recap.days[31]).toBe(2)
 	expect(recap.days.slice(298, 300)).toEqual([0, 0])
-	expect(await hasWrappedVotes(db, 1)).toBe(true)
+	expect(await hasWrappedVotes(db, 1, 2025)).toBe(true)
 	await updateUserDayRate(db, 2, 'Bob', 'old', 1, new Date(dates[0]))
-	expect(await hasWrappedVotes(db, 2)).toBe(false)
+	expect(await hasWrappedVotes(db, 2, 2025)).toBe(false)
 	expect(
 		(await getUserRecap(db, 2, 2025)).days.every(value => value === null)
 	).toBe(true)

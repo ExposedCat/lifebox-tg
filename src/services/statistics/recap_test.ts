@@ -1,14 +1,43 @@
-import { expect, test } from 'bun:test'
+import { expect, setSystemTime, test } from 'bun:test'
 import { createHmac } from 'node:crypto'
 import { startApi } from '../../init/api.ts'
 import { connectToDb } from '../../init/database.ts'
 import { updateUserDayRate } from '../database/user.crud.ts'
+
+import { wrappedYear } from './recap.ts'
+
+test.each([
+	['2026-11-30T22:59:59Z', 2025],
+	['2026-11-30T23:00:00Z', 2026],
+	['2026-12-31T22:59:59Z', 2026],
+	['2026-12-31T23:00:00Z', 2026],
+	['2027-11-30T23:00:00Z', 2027]
+])('Wrapped edition at %s is %i', (iso, year) => {
+	expect(wrappedYear(new Date(iso))).toBe(year)
+})
 
 test('recap API serves the signed user, with one vote per Prague calendar date', async () => {
 	const db = await connectToDb(':memory:')
 	const token = 'fixture-token'
 	const server = startApi(db, 0, token)
 	try {
+		setSystemTime(new Date('2025-12-01T12:00:00Z'))
+		await updateUserDayRate(
+			db,
+			7,
+			'Seven',
+			'prior',
+			1,
+			new Date('2024-12-01T12:00:00Z')
+		)
+		await updateUserDayRate(
+			db,
+			7,
+			'Seven',
+			'prior-late',
+			-1,
+			new Date('2024-12-02T12:00:00Z')
+		)
 		const day = new Date('2025-03-30T00:00:00+01:00')
 		await updateUserDayRate(db, 7, 'Seven', 'p1', 2, day)
 		await updateUserDayRate(db, 7, 'Seven', 'p2', 1, day)
@@ -34,7 +63,14 @@ test('recap API serves the signed user, with one vote per Prague calendar date',
 		const signed = sign(0)
 		const response = await request(signed)
 		expect(response.status).toBe(200)
-		const data = (await response.json()) as { days: (number | null)[] }
+		const data = (await response.json()) as {
+			year: number
+			prior: number[]
+			days: (number | null)[]
+		}
+		expect(data.year).toBe(2025)
+		expect(data.prior).toEqual([1, 1])
+		expect(data.days).toHaveLength(335)
 		expect(data.days.filter(v => v !== null)).toEqual([1])
 		expect(data.days[88]).toBe(1)
 		for (const invalid of [
@@ -50,6 +86,7 @@ test('recap API serves the signed user, with one vote per Prague calendar date',
 			)
 		).toContain('text/html')
 	} finally {
+		setSystemTime()
 		await server.stop(true)
 		await db.destroy()
 	}

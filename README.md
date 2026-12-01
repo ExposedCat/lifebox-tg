@@ -48,7 +48,9 @@ persists `/data/lifebox.sqlite` in the `lifebox-sqlite-data` volume. Do not run
 
 The bot serves the recap UI at `/` and accepts signed Telegram launch data at
 `POST /api/recap`. The recap uses the same Prague calendar and edition year
-as the bot’s `/wrapped` command. A plain browser visit offers a Telegram link.
+as the bot’s `/wrapped` command. The new edition opens on December 1 at midnight
+and stays available through the following November. In December, both years
+in the comparison run through the same calendar date. A plain browser visit offers a Telegram link.
 
 The dedicated `lifebox_tailscale` Compose service publishes HTTPS through
 Tailscale Funnel. On first deployment, authorize the new device using its
