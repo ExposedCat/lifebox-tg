@@ -108,8 +108,8 @@ function columns(items, className = '') {
 }
 
 /**
- * Daily ratings of a run as an upright line: the first day at the bottom,
- * the last at the top, +2 on the left and −2 on the right. Drawn after layout
+ * Daily ratings of a run as an upright line read top to bottom: the first
+ * day at the top, the last at the bottom, +2 on the left and −2 on the right. Drawn after layout
  * so it fills whatever height the screen leaves.
  */
 const strip = (left, right) =>
@@ -124,10 +124,10 @@ function drawStrip(box) {
 	const gutter = 48,
 		top = 8,
 		bottom = 26,
-		inner = width - gutter - 12,
+		inner = width - 2 * gutter - 12,
 		step = (height - top - bottom) / Math.max(1, points.length - 1),
 		x = v => gutter + 6 + ((2 - v) * inner) / 4,
-		y = j => height - bottom - j * step,
+		y = j => top + j * step,
 		r = Math.max(1.8, Math.min(4, step / 2.6))
 	const lines = [],
 		dots = []
@@ -153,7 +153,8 @@ function drawStrip(box) {
 				`<line x1="${x(v)}" x2="${x(v)}" y1="${top}" y2="${height - bottom}" stroke="${v === 0 ? '#3e3e3f' : '#1b1b1c'}"/><text class="value" x="${x(v)}" y="${height - 6}">${signed(v)}</text>`
 		)
 		.join('')
-	const dates = `<text class="date" x="0" y="${y(0) + 4}">${formatDay(left)}</text><text class="date" x="0" y="${y(points.length - 1) + 4}">${formatDay(left + points.length - 1)}</text>`
+	// First date on the left, last date on the right, so the gutters balance.
+	const dates = `<text class="date" x="0" y="${y(0) + 4}">${formatDay(left)}</text><text class="date end" x="${width}" y="${y(points.length - 1) + 4}">${formatDay(left + points.length - 1)}</text>`
 	box.innerHTML = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${grid}${dates}<g class="trace">${lines.join('')}</g>${dots.join('')}</svg>`
 }
 const drawStrips = () => document.querySelectorAll('.vstrip').forEach(drawStrip)

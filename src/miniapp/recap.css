@@ -273,6 +273,9 @@ h1 {
 .vstrip .value {
 	text-anchor: middle;
 }
+.vstrip .end {
+	text-anchor: end;
+}
 .vstrip .trace {
 	animation: fade-in .7s .15s ease both;
 }
