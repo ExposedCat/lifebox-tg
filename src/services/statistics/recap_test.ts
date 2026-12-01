@@ -4,7 +4,7 @@ import { startApi } from '../../init/api.ts'
 import { connectToDb } from '../../init/database.ts'
 import { updateUserDayRate } from '../database/user.crud.ts'
 
-import { wrappedYear } from './recap.ts'
+import { getsBoardEntrance, wrappedYear } from './recap.ts'
 
 test.each([
 	['2026-11-30T22:59:59Z', 2025],
@@ -42,10 +42,10 @@ test('recap API serves the signed user, with one vote per Prague calendar date',
 		await updateUserDayRate(db, 7, 'Seven', 'p1', 2, day)
 		await updateUserDayRate(db, 7, 'Seven', 'p2', 1, day)
 		await updateUserDayRate(db, 8, 'Eight', 'p1', -1, day)
-		const sign = (age: number) => {
+		const sign = (age: number, userId = 7) => {
 			const fields = new URLSearchParams({
 				auth_date: String(Math.floor(Date.now() / 1000) - age),
-				user: '{"id":7}'
+				user: JSON.stringify({ id: userId })
 			})
 			const check = Array.from(fields, ([k, v]) => k + '=' + v).join('\n')
 			const secret = createHmac('sha256', 'WebAppData').update(token).digest()
@@ -65,10 +65,18 @@ test('recap API serves the signed user, with one vote per Prague calendar date',
 		expect(response.status).toBe(200)
 		const data = (await response.json()) as {
 			year: number
+			boardEntrance: boolean
 			prior: number[]
 			days: (number | null)[]
 		}
 		expect(data.year).toBe(2025)
+		expect(data.boardEntrance).toBe(false)
+		const forced = (await (await request(sign(0, 424242))).json()) as {
+			boardEntrance: boolean
+			days: (number | null)[]
+		}
+		expect(forced.boardEntrance).toBe(true)
+		expect(forced.days.every(day => day === null)).toBe(true)
 		expect(data.prior).toEqual([1, 1])
 		expect(data.days).toHaveLength(335)
 		expect(data.days.filter(v => v !== null)).toEqual([1])
@@ -88,6 +96,30 @@ test('recap API serves the signed user, with one vote per Prague calendar date',
 	} finally {
 		setSystemTime()
 		await server.stop(true)
+		await db.destroy()
+	}
+})
+
+test('board entrance follows the ranked global top ten, including both extremes', async () => {
+	const db = await connectToDb(':memory:')
+	try {
+		const now = new Date()
+		for (let id = 1; id <= 11; id++) {
+			for (let vote = 0; vote < 10; vote++) {
+				await updateUserDayRate(
+					db,
+					id,
+					'Fixture',
+					String(vote),
+					id % 2 === 0 ? -2 : 2,
+					now
+				)
+			}
+		}
+		expect(await getsBoardEntrance(db, 1)).toBe(true)
+		expect(await getsBoardEntrance(db, 10)).toBe(true)
+		expect(await getsBoardEntrance(db, 11)).toBe(false)
+	} finally {
 		await db.destroy()
 	}
 })

@@ -455,8 +455,18 @@ async function loadRecap() {
 			return
 		}
 		if (!response.ok) throw new Error('Recap unavailable')
-		recap = buildRecap(await response.json())
+		const payload = await response.json()
+		recap = buildRecap(payload)
 		$('.mast time').textContent = String(recap.year)
+		if (payload.boardEntrance) {
+			const slide = $('.slide')
+			slide.innerHTML = recap.values.length ? calendarScreen() : ''
+			slide.inert = true
+			recap = null
+			const { playBoardEntrance } = await import('./board-entrance.js')
+			playBoardEntrance($('.device'), motion)
+			return
+		}
 		if (!recap.values.length) {
 			showMessage(
 				'No rated days',
@@ -467,6 +477,7 @@ async function loadRecap() {
 		refresh()
 		document.fonts?.ready.then(underline)
 	} catch {
+		$('.slide').inert = false
 		const retry = document.createElement('button')
 		retry.className = 'action'
 		retry.textContent = 'Try again'

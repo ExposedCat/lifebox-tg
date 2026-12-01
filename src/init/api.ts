@@ -1,5 +1,9 @@
 import { join } from 'node:path'
-import { getUserRecap, wrappedYear } from '../services/statistics/recap.ts'
+import {
+	getUserRecap,
+	getsBoardEntrance,
+	wrappedYear
+} from '../services/statistics/recap.ts'
 import { verifiedUser } from '../services/telegram/miniapp-auth.ts'
 import type { Database } from '../types/index.ts'
 
@@ -9,7 +13,8 @@ const assets = new Map(
 		'/recap.css': 'recap.css',
 		'/recap.js': 'recap.js',
 		'/aurora.js': 'aurora.js',
-		'/metrics.js': 'metrics.js'
+		'/metrics.js': 'metrics.js',
+		'/board-entrance.js': 'board-entrance.js'
 	})
 )
 const headers = {
@@ -42,10 +47,11 @@ export function startApi(database: Database, port: number, token: string) {
 			if (!userId) return new Response(null, { status: 401, headers })
 			try {
 				const now = new Date()
-				return Response.json(
-					await getUserRecap(database, userId, wrappedYear(now), now),
-					{ headers }
-				)
+				const [recap, boardEntrance] = await Promise.all([
+					getUserRecap(database, userId, wrappedYear(now), now),
+					getsBoardEntrance(database, userId)
+				])
+				return Response.json({ ...recap, boardEntrance }, { headers })
 			} catch {
 				console.error('Failed to load Wrapped from the database')
 				return new Response(null, { status: 503, headers })

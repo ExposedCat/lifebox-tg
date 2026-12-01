@@ -369,3 +369,54 @@ h1 {
 		animation: none !important;
 	}
 }
+
+.board-pile,
+.board-message {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+.board-pile {
+	z-index: 2;
+	pointer-events: none;
+}
+.board-message {
+	z-index: 3;
+	display: grid;
+	align-content: safe center;
+	justify-items: center;
+	overflow-y: auto;
+	padding: clamp(20px, 7%, 48px);
+	background: linear-gradient(
+		180deg,
+		#0004 0%,
+		#000c 30%,
+		#000e 59%,
+		#0009 82%,
+		#0004
+	);
+	animation: board-reveal .32s ease-out both;
+}
+.board-message p {
+	max-width: 23ch;
+	font-size: clamp(26px, 5.8vw, 40px);
+	font-weight: 520;
+	line-height: 1.13;
+	letter-spacing: -.043em;
+	text-wrap: pretty;
+}
+.board-message strong {
+	display: block;
+	margin-top: 18px;
+	color: #ccf2d6;
+	font-weight: 600;
+}
+@keyframes board-reveal {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}

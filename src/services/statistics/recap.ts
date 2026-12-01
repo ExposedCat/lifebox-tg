@@ -1,5 +1,7 @@
+import { APP_ENV } from '../../config.ts'
 import { pollCalendar, yearStart } from '../../helpers/calendar.ts'
 import type { Database } from '../../types/index.ts'
+import { getLifeQualityBoards } from '../database/user.graph.ts'
 
 export function wrappedYear(now = new Date()) {
 	const today = pollCalendar(now)
@@ -13,6 +15,12 @@ function votes(database: Database, userId: number, since: Date, until: Date) {
 		.where('date', '>=', since.getTime())
 		.where('date', '<', until.getTime())
 		.where('value', 'in', [-2, -1, 0, 1, 2])
+}
+
+export async function getsBoardEntrance(database: Database, userId: number) {
+	if (userId === APP_ENV.WRAPPED_BOARD_TEST_USER_ID) return true
+	const boards = await getLifeQualityBoards(database, null)
+	return boards.idiots.some(entry => entry.userId === userId)
 }
 
 export async function hasWrappedVotes(

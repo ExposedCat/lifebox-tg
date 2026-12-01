@@ -26,6 +26,10 @@ export const APP_ENV = {
 	POLL_TIME: requiredEnv('POLL_TIME'),
 	POLL_LANG: requiredEnv('POLL_LANG'),
 	ADMIN_ID: requiredNumberEnv('ADMIN_ID'),
+	WRAPPED_BOARD_TEST_USER_ID: optionalNumberEnv(
+		'WRAPPED_BOARD_TEST_USER_ID',
+		0
+	),
 	VALUE_SMALL_PERCENT: requiredNumberEnv('VALUE_SMALL_PERCENT'),
 	VALUE_HIGH_PERCENT: requiredNumberEnv('VALUE_HIGH_PERCENT'),
 	RATING_LIMIT: requiredNumberEnv('RATING_LIMIT'),
