@@ -96,7 +96,8 @@ describe('life quality', () => {
 })
 
 describe('getUserRecap', () => {
-	test('summarises a year and compares with the previous one', async () => {
+	test('summarises a year and compares with every year since 2024', async () => {
+		await updateUserDayRate(db, 1, 'A', 'old', 2, new Date(2023, 3, 1))
 		await updateUserDayRate(db, 1, 'A', 'p0', -1, new Date(2024, 3, 1))
 		await updateUserDayRate(db, 1, 'A', 'p1', 2, new Date(2025, 0, 10))
 		await updateUserDayRate(db, 1, 'A', 'p2', 1, new Date(2025, 0, 11))
@@ -105,7 +106,7 @@ describe('getUserRecap', () => {
 
 		const recap = await getUserRecap(db, 1, 2025)
 		expect(recap.days.filter(v => v !== null)).toEqual([2, 1, 0])
-		expect(recap.prior).toEqual([0, 1])
+		expect(recap.history).toEqual([{ year: 2024, positive: 0, total: 1 }])
 	})
 })
 

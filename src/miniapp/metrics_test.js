@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { buildRecap, weekdays } from './metrics.js'
 
-const recap = days => buildRecap({ year: 2024, days, prior: null })
+const recap = days => buildRecap({ year: 2024, days })
 
 test('stretches respect gaps, next-day screens require pairs and sparse years stay short', () => {
 	expect(recap([null, 0]).keys).toEqual(['cal'])

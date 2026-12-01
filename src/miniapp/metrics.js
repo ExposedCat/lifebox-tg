@@ -44,7 +44,7 @@ export function runs(days, keep) {
 /** Longest first; equal lengths keep calendar order. */
 const byLength = (a, b) => length(b) - length(a) || a[0] - b[0]
 
-export function buildRecap({ year, days, prior }) {
+export function buildRecap({ year, days, history = [] }) {
 	const monthly = Array.from({ length: 12 }, () => [])
 	const weekly = Array.from({ length: 7 }, () => [])
 	const next = [[], [], []]
@@ -92,7 +92,7 @@ export function buildRecap({ year, days, prior }) {
 			}
 		}
 		if (monthly.filter(v => v.length).length > 1) keys.push('month')
-		if (prior) keys.push('year')
+		if (history.length) keys.push('year')
 	}
 	return {
 		year,
@@ -106,6 +106,6 @@ export function buildRecap({ year, days, prior }) {
 		stretches,
 		bright,
 		keys,
-		prior
+		history
 	}
 }

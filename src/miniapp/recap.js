@@ -361,30 +361,36 @@ function monthScreen() {
 }
 
 function yearScreen() {
-	const positive = recap.counts[3] + recap.counts[4],
-		total = recap.values.length
-	const [lastPositive, lastTotal] = recap.prior
-	const share = percent(positive, total),
-		previous = percent(lastPositive, lastTotal)
-	const description =
-		share === previous
-			? 'Same share of positive days as last year.'
-			: `${share > previous ? 'Up' : 'Down'} from <strong>${previous}%</strong> last year.`
+	const years = [
+		...recap.history,
+		{
+			year: recap.year,
+			positive: recap.counts[3] + recap.counts[4],
+			total: recap.values.length
+		}
+	].map(entry => ({ ...entry, share: percent(entry.positive, entry.total) }))
+	const current = years.at(-1),
+		last = years.at(-2)
+	const when = last.year === recap.year - 1 ? 'last year' : `in ${last.year}`
+	let description =
+		current.share === last.share
+			? `Same share of positive days as ${when}.`
+			: `${current.share > last.share ? 'Up' : 'Down'} from <strong>${last.share}%</strong> ${when}.`
+	const best = Math.max(...years.map(entry => entry.share))
+	if (years.length > 2 && current.share === best)
+		description += ' Your brightest year yet.'
 	return (
-		heading(`${share}% positive`, description) +
+		heading(`${current.share}% positive`, description) +
 		columns(
-			[
-				[recap.year - 1, lastPositive, lastTotal, previous, '#55666d'],
-				[recap.year, positive, total, share, palette[4]]
-			].map(([year, count, days, value, color], i) => ({
-				h: value / 100,
-				color,
-				top: `${value}%`,
-				label: year,
-				sub: `${count}/${days} days`,
-				lead: i === 1
+			years.map((entry, i) => ({
+				h: entry.share / 100,
+				color: i === years.length - 1 ? palette[4] : '#55666d',
+				top: `${entry.share}%`,
+				label: entry.year,
+				sub: `${entry.positive}/${entry.total} days`,
+				lead: i === years.length - 1
 			})),
-			'wide scale'
+			years.length > 2 ? 'scale' : 'wide scale'
 		)
 	)
 }

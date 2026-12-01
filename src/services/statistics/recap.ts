@@ -36,6 +36,9 @@ export async function hasWrappedVotes(
 	)
 }
 
+/** Year-over-year compares every year with votes from this one on. */
+export const FIRST_HISTORY_YEAR = 2024
+
 export async function getUserRecap(
 	database: Database,
 	userId: number,
@@ -47,8 +50,8 @@ export async function getUserRecap(
 	const end = inProgress
 		? today.endOf('day').plus({ milliseconds: 1 }).toJSDate()
 		: yearStart(year + 1)
-	const previousCutoff = inProgress ? today.minus({ years: 1 }).ordinal : 366
-	const rows = await votes(database, userId, yearStart(year - 1), end)
+	const first = Math.min(FIRST_HISTORY_YEAR, year)
+	const rows = await votes(database, userId, yearStart(first), end)
 		.select(['date', 'value'])
 		.orderBy('date')
 		.orderBy('rate_index')
@@ -57,14 +60,26 @@ export async function getUserRecap(
 	const days: (number | null)[] = Array(
 		inProgress ? today.ordinal : pollCalendar(yearStart(year)).daysInYear
 	).fill(null)
-	const previous = new Map<number, number>()
+	// While the year is still running, earlier years count up to the same date.
+	const cutoff = (past: number) =>
+		inProgress ? today.set({ year: past }).ordinal : 366
+	const previous = new Map<number, Map<number, number>>()
 	for (const { date, value } of rows) {
 		const day = pollCalendar(new Date(date))
 		// In historical duplicate polls the latest rated entry owns the day.
 		if (day.year === year) days[day.ordinal - 1] = value
-		else if (day.ordinal <= previousCutoff) previous.set(day.ordinal, value)
+		else if (day.ordinal <= cutoff(day.year)) {
+			const ratings = previous.get(day.year) ?? new Map<number, number>()
+			ratings.set(day.ordinal, value)
+			previous.set(day.year, ratings)
+		}
 	}
-	let positive = 0
-	for (const value of previous.values()) if (value > 0) positive++
-	return { year, days, prior: previous.size ? [positive, previous.size] : null }
+	const history = [...previous]
+		.sort(([a], [b]) => a - b)
+		.map(([past, ratings]) => {
+			let positive = 0
+			for (const value of ratings.values()) if (value > 0) positive++
+			return { year: past, positive, total: ratings.size }
+		})
+	return { year, days, history }
 }

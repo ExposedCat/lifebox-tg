@@ -66,7 +66,7 @@ test('recap API serves the signed user, with one vote per Prague calendar date',
 		const data = (await response.json()) as {
 			year: number
 			boardEntrance: boolean
-			prior: number[]
+			history: { year: number; positive: number; total: number }[]
 			days: (number | null)[]
 		}
 		expect(data.year).toBe(2025)
@@ -77,7 +77,7 @@ test('recap API serves the signed user, with one vote per Prague calendar date',
 		}
 		expect(forced.boardEntrance).toBe(true)
 		expect(forced.days.every(day => day === null)).toBe(true)
-		expect(data.prior).toEqual([1, 1])
+		expect(data.history).toEqual([{ year: 2024, positive: 1, total: 1 }])
 		expect(data.days).toHaveLength(335)
 		expect(data.days.filter(v => v !== null)).toEqual([1])
 		expect(data.days[88]).toBe(1)
