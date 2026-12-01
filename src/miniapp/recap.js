@@ -41,6 +41,23 @@ const dateFormat = new Intl.DateTimeFormat('en-US', {
 	timeZone: 'UTC'
 })
 const DAY = 864e5
+// Days the bot posted no daily poll (outages and the 2026 server move), so
+// nobody could rate them.
+const NO_POLL_DAYS = new Set([
+	'2026-03-25',
+	'2026-06-26',
+	'2026-07-06',
+	'2026-07-07',
+	'2026-07-08',
+	'2026-07-09',
+	'2026-07-10',
+	'2026-07-11',
+	'2026-07-12',
+	'2026-07-13',
+	'2026-07-14',
+	'2026-07-15',
+	'2026-10-17'
+])
 const d = i => new Date(Date.UTC(recap.year, 0, i + 1)),
 	formatDay = i => dateFormat.format(d(i)),
 	range = (a, b) =>
@@ -84,8 +101,8 @@ const big = (num, unit) =>
 	`<h1 class="hero"><span class="big" data-count="${num}">${num}</span> <span class="unit">${unit}</span></h1>`
 const stats = items =>
 	`<dl class="stats">${items.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`
-const legend = (unrated = true) =>
-	`<div class="legend">${palette.map((c, i) => `<span><i class="sw" style="--c:${c}"></i>${signed(i - 2)}</span>`).join('')}${unrated ? `<span><i class="sw" style="--c:${empty}"></i>Unrated</span>` : ''}</div>`
+const legend = (unrated = true, noPoll = false) =>
+	`<div class="legend">${palette.map((c, i) => `<span><i class="sw" style="--c:${c}"></i>${signed(i - 2)}</span>`).join('')}${unrated ? `<span><i class="sw" style="--c:${empty}"></i>Unrated</span>` : ''}${noPoll ? '<span><i class="sw nopoll"></i>No poll</span>' : ''}</div>`
 
 /**
  * Vertical columns that grow from the floor. Each item:
@@ -177,14 +194,25 @@ function monthGrid() {
 			for (let k = 0; k < len; k++) {
 				const i = offset + k,
 					future = i >= recap.days.length,
-					v = future ? null : recap.days[i]
-				cells += `<i class="${future ? 'future' : ''}${marked.has(i) ? ' run' : ''}" style="--c:${labelColor(v)}" title="${formatDay(i)} · ${future ? 'Upcoming' : v === null ? 'Unrated' : signed(v)}"></i>`
+					v = future ? null : recap.days[i],
+					noPoll = v === null && !future && hasNoPoll(i),
+					kind = future ? 'future' : noPoll ? 'nopoll' : '',
+					status = future
+						? 'Upcoming'
+						: noPoll
+							? 'No poll'
+							: v === null
+								? 'Unrated'
+								: signed(v)
+				cells += `<i class="${kind}${marked.has(i) ? ' run' : ''}" style="--c:${labelColor(v)}" title="${formatDay(i)} · ${status}"></i>`
 			}
 			const on = biggest && offset <= biggest[1] && offset + len > biggest[0]
 			return `<div class="month${on ? ' on' : ''}" style="--m:${m}"><span>${name}</span><div class="grid">${cells}</div></div>`
 		})
 		.join('')
 }
+
+const hasNoPoll = i => NO_POLL_DAYS.has(d(i).toISOString().slice(0, 10))
 
 function calendarScreen() {
 	const { values, dates, stretches } = recap
@@ -203,7 +231,10 @@ function calendarScreen() {
 		: ''
 	return `${big(values.length, 'days rated')}
 		<div class="plot months ${streakOn ? 'dim' : ''}">${monthGrid()}</div>
-		${legend()}${toggle}`
+		${legend(
+			true,
+			recap.days.some((v, i) => v === null && hasNoPoll(i))
+		)}${toggle}`
 }
 
 function stretchScreen(key) {

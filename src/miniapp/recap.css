@@ -200,6 +200,27 @@ h1 {
 	background: transparent;
 	box-shadow: inset 0 0 0 1px #1d1d1f;
 }
+/* No poll was posted that day: a dimmed red cross in an empty cell. */
+.grid .nopoll,
+.sw.nopoll {
+	--x: #e5484d8c;
+	background: linear-gradient(
+			45deg,
+			transparent calc(50% - .75px),
+			var(--x) calc(50% - .75px) calc(50% + .75px),
+			transparent calc(50% + .75px)
+		),
+		linear-gradient(
+			-45deg,
+			transparent calc(50% - .75px),
+			var(--x) calc(50% - .75px) calc(50% + .75px),
+			transparent calc(50% + .75px)
+		);
+	box-shadow: inset 0 0 0 1px #1d1d1f;
+}
+.sw.nopoll {
+	box-shadow: inset 0 0 0 1px #2a2a2c;
+}
 .dim .grid i:not(.run) {
 	opacity: 0.16;
 }
