@@ -6,59 +6,57 @@ export const distribution = values => {
 	return counts
 }
 
+const length = ([start, end]) => end - start + 1
+
+/** Consecutive calendar days whose value passes `keep`, as [start, end] index pairs. */
+export function runs(days, keep) {
+	const found = []
+	for (const [i, value] of days.entries()) {
+		if (value === null || !keep(value)) continue
+		const last = found.at(-1)
+		if (last && last[1] === i - 1) last[1] = i
+		else found.push([i, i])
+	}
+	return found
+}
+
+/** Longest first; equal lengths keep calendar order. */
+const byLength = (a, b) => length(b) - length(a) || a[0] - b[0]
+
 export function buildRecap({ year, days, prior }) {
 	const monthly = Array.from({ length: 12 }, () => [])
 	const weekly = Array.from({ length: 7 }, () => [])
 	const next = [[], [], []]
-	const runs = []
 	const dates = []
-	const windows = []
-	let windowCount = 0,
-		windowSum = 0,
-		bestScore = -Infinity
 	for (const [i, value] of days.entries()) {
-		if (value !== null) {
-			dates.push(i)
-			const date = new Date(Date.UTC(year, 0, i + 1))
-			monthly[date.getUTCMonth()].push(value)
-			weekly[(date.getUTCDay() + 6) % 7].push(value)
-			if (i > 0 && days[i - 1] !== null)
-				next[Math.sign(days[i - 1]) + 1].push(value)
-			const last = runs.at(-1)
-			if (last && last[1] === i - 1) last[1] = i
-			else runs.push([i, i])
-			windowCount++
-			windowSum += value
-		}
-		if (i >= 14 && days[i - 14] !== null) {
-			windowCount--
-			windowSum -= days[i - 14]
-		}
-		if (i < 13 || windowCount < 10) continue
-		const score = windowSum / windowCount
-		if (score < bestScore) continue
-		if (score > bestScore) {
-			windows.length = 0
-			bestScore = score
-		}
-		windows.push([i - 13, i])
+		if (value === null) continue
+		dates.push(i)
+		const date = new Date(Date.UTC(year, 0, i + 1))
+		monthly[date.getUTCMonth()].push(value)
+		weekly[(date.getUTCDay() + 6) % 7].push(value)
+		if (i > 0 && days[i - 1] !== null)
+			next[Math.sign(days[i - 1]) + 1].push(value)
 	}
 	const values = rated(days)
 	const counts = distribution(values)
-	const longest = Math.max(0, ...runs.map(([start, end]) => end - start + 1))
-	const streaks = runs.filter(([start, end]) => end - start + 1 === longest)
+	// Stretches: unbroken runs of rated days. The biggest two get a screen each.
+	const stretches = runs(days, () => true)
+		.sort(byLength)
+		.filter(run => length(run) > 1)
+		.slice(0, 2)
+	// Brightest streak: the longest unbroken run of +1/+2 days; ties go to the
+	// happier run, then to the earlier one.
+	const score = ([start, end]) => sum(days.slice(start, end + 1))
+	const bright =
+		runs(days, value => value > 0)
+			.filter(run => length(run) > 1)
+			.sort(
+				(a, b) => length(b) - length(a) || score(b) - score(a) || a[0] - b[0]
+			)[0] ?? null
 	const keys = ['cal']
 	if (values.length > 1) {
-		for (const [prefix, ranges] of [
-			['streak', streaks],
-			['bright', windows]
-		]) {
-			if (longest < 2 || !ranges.length) continue
-			keys.push(prefix + '0')
-			const detailCount = longest >= 5 ? 2 : 1
-			if (detailCount === 2 && ranges.length >= 2) keys.push(prefix + '1')
-			if (ranges.length > detailCount) keys.push(prefix + 'List')
-		}
+		stretches.forEach((_, i) => keys.push('stretch' + i))
+		if (bright) keys.push('bright')
 		keys.push('mix')
 		next.forEach((following, i) => {
 			if (following.length) keys.push('after' + i)
@@ -77,9 +75,8 @@ export function buildRecap({ year, days, prior }) {
 		monthly,
 		weekly,
 		next,
-		longest,
-		streaks,
-		best: windows,
+		stretches,
+		bright,
 		keys,
 		prior
 	}
