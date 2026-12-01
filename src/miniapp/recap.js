@@ -60,8 +60,8 @@ const afterTitles = [
 ]
 const titles = {
 	cal: 'Calendar',
-	stretch0: 'Biggest stretch',
-	stretch1: 'Another biggest stretch',
+	stretch0: 'Streak',
+	stretch1: 'Another streak',
 	bright: 'Brightest streak',
 	mix: 'Ratings',
 	after0: afterTitles[0],
@@ -107,13 +107,28 @@ function columns(items, className = '') {
 	return `<div class="plot grow"><div class="columns ${className}">${cols.join('')}</div></div>`
 }
 
-/** Daily ratings of a run as a line with a dot per day. */
-function strip(left, right) {
-	const points = recap.days.slice(left, right + 1),
-		width = 432,
-		height = 150,
-		step = (width - 35) / Math.max(1, points.length - 1),
-		y = v => 75 - v * 31
+/**
+ * Daily ratings of a run as an upright line: the first day at the bottom,
+ * the last at the top, +2 on the left and −2 on the right. Drawn after layout
+ * so it fills whatever height the screen leaves.
+ */
+const strip = (left, right) =>
+	`<div class="plot grow vstrip" data-from="${left}" data-to="${right}" role="img" aria-label="Daily ratings ${range(left, right)}"></div>`
+
+function drawStrip(box) {
+	const left = Number(box.dataset.from),
+		points = recap.days.slice(left, Number(box.dataset.to) + 1),
+		width = box.clientWidth,
+		height = box.clientHeight
+	if (!width || !height) return
+	const gutter = 48,
+		top = 8,
+		bottom = 26,
+		inner = width - gutter - 12,
+		step = (height - top - bottom) / Math.max(1, points.length - 1),
+		x = v => gutter + 6 + ((2 - v) * inner) / 4,
+		y = j => height - bottom - j * step,
+		r = Math.max(1.8, Math.min(4, step / 2.6))
 	const lines = [],
 		dots = []
 	let segment = []
@@ -126,21 +141,22 @@ function strip(left, right) {
 	}
 	points.forEach((v, j) => {
 		if (v === null) return finish()
-		const x = 25 + j * step
-		segment.push(`${x},${y(v)}`)
+		segment.push(`${x(v)},${y(j)}`)
 		dots.push(
-			`<circle cx="${x}" cy="${y(v)}" r="${points.length > 60 ? 2 : 3.6}" fill="${labelColor(v)}" style="--i:${Math.min(j, 60)}"><title>${formatDay(left + j)} · ${signed(v)}</title></circle>`
+			`<circle cx="${x(v)}" cy="${y(j)}" r="${r}" fill="${labelColor(v)}" style="--i:${Math.min(j, 60)}"><title>${formatDay(left + j)} · ${signed(v)}</title></circle>`
 		)
 	})
 	finish()
 	const grid = [2, 1, 0, -1, -2]
 		.map(
 			v =>
-				`<text x="0" y="${y(v) + 4}">${signed(v)}</text><line x1="25" x2="${width - 10}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? '#3e3e3f' : '#1b1b1c'}"/>`
+				`<line x1="${x(v)}" x2="${x(v)}" y1="${top}" y2="${height - bottom}" stroke="${v === 0 ? '#3e3e3f' : '#1b1b1c'}"/><text class="value" x="${x(v)}" y="${height - 6}">${signed(v)}</text>`
 		)
 		.join('')
-	return `<div class="plot"><svg class="lineplot" viewBox="0 0 ${width} ${height}" role="img" aria-label="Daily ratings ${range(left, right)}">${grid}<g class="trace">${lines.join('')}</g>${dots.join('')}</svg></div>`
+	const dates = `<text class="date" x="0" y="${y(0) + 4}">${formatDay(left)}</text><text class="date" x="0" y="${y(points.length - 1) + 4}">${formatDay(left + points.length - 1)}</text>`
+	box.innerHTML = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${grid}${dates}<g class="trace">${lines.join('')}</g>${dots.join('')}</svg>`
 }
+const drawStrips = () => document.querySelectorAll('.vstrip').forEach(drawStrip)
 
 function monthGrid() {
 	const marked = new Set()
@@ -408,7 +424,10 @@ function underline() {
 	s.style.setProperty('--left', `${b.offsetLeft}px`)
 	s.style.setProperty('--width', `${b.offsetWidth}px`)
 }
-window.addEventListener('resize', underline)
+window.addEventListener('resize', () => {
+	underline()
+	drawStrips()
+})
 const icon = path =>
 	`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`
 $('#back').innerHTML = icon('M20 12H4m7-7-7 7 7 7')
@@ -422,6 +441,7 @@ function refresh(direction = 0) {
 	el.scrollTop = 0
 	underline()
 	countUp(el)
+	drawStrips()
 	if (direction && !motion.matches) {
 		transition = el.animate(
 			[

@@ -256,21 +256,27 @@ h1 {
 	transition: left .26s ease, width .26s ease;
 }
 
-/* Daily line for a stretch. */
-.lineplot {
-	display: block;
-	width: 100%;
-	height: auto;
-	max-height: 38vh;
+/* Upright daily line for a stretch. */
+.vstrip {
+	position: relative;
+	overflow: hidden;
 }
-.lineplot text {
+.vstrip svg {
+	position: absolute;
+	inset: 0;
+	display: block;
+}
+.vstrip text {
 	fill: var(--muted);
 	font: 11px system-ui;
 }
-.lineplot .trace {
+.vstrip .value {
+	text-anchor: middle;
+}
+.vstrip .trace {
 	animation: fade-in .7s .15s ease both;
 }
-.lineplot circle {
+.vstrip circle {
 	transform-box: fill-box;
 	transform-origin: center;
 	animation: pop .45s calc(var(--i) * 12ms + 120ms)
