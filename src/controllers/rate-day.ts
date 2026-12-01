@@ -6,29 +6,28 @@ import type { CustomContext } from '../types/index.ts'
 
 const controller = new Composer<CustomContext>()
 controller.on('poll_answer', async ctx => {
-	if (ctx.pollAnswer.option_ids.length) {
-		const pollId = ctx.pollAnswer.poll_id
-		const poll = await getPoll(ctx.db, pollId)
-		if (!poll) {
-			return
-		}
-		const user = ctx.pollAnswer.user
-		if (!user) {
-			console.error('Poll answer without user', ctx.pollAnswer)
-			return
-		}
-		const option = ctx.pollAnswer.option_ids[0]
-		const value = [2, 1, 0, -1, -2][option]
-		const date = poll.date
+	const { user, poll_id: pollId, option_ids: options } = ctx.pollAnswer
+	if (!user) return
+	if (options.length === 0) {
+		await ctx.db
+			.deleteFrom('day_rates')
+			.where('user_id', '=', user.id)
+			.where('poll_id', '=', pollId)
+			.execute()
+		return
+	}
+	const value = [2, 1, 0, -1, -2][options[0]]
+	if (value === undefined) return
+	const poll = await getPoll(ctx.db, pollId)
+	if (poll)
 		await updateUserDayRate(
 			ctx.db,
 			user.id,
 			user.first_name,
 			pollId,
 			value,
-			date
+			poll.date
 		)
-	}
 })
 
 export { controller }

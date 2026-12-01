@@ -1,5 +1,7 @@
 import { Composer } from 'grammy'
 
+import { escapeHtml } from '../helpers/html.ts'
+
 import { APP_ENV } from '../config.ts'
 import { getTopLifeUsers, getValueState } from '../services/index.ts'
 import type { CustomContext } from '../types/index.ts'
@@ -17,7 +19,7 @@ controller
 		const userList = list
 			.map((user, i) =>
 				ctx.i18n.t('partial.userLine', {
-					name: user.name || APP_ENV.UNNAMED,
+					name: escapeHtml(user.name || APP_ENV.UNNAMED),
 					position: i + 1,
 					value: user.lifeQuality,
 					icon: ctx.i18n.t(

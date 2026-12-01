@@ -1,5 +1,7 @@
 import { Composer, GrammyError } from 'grammy'
+
 import type { InputRichMessage } from 'grammy/types'
+import { escapeHtml } from '../helpers/html.ts'
 
 import { isAdmin } from '../config.ts'
 import {
@@ -55,13 +57,6 @@ const OPTION_BY_COMMAND_ID = new Map(
 
 function canChangeSetting(option: SettingOption, userId: number) {
 	return !option.adminOnly || isAdmin(userId)
-}
-
-function escapeHtml(text: string) {
-	return text
-		.replaceAll('&', '&amp;')
-		.replaceAll('<', '&lt;')
-		.replaceAll('>', '&gt;')
 }
 
 function settingsMessage(

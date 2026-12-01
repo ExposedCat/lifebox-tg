@@ -1,6 +1,8 @@
 import type { I18n } from '@grammyjs/i18n'
 import { Composer } from 'grammy'
 
+import { escapeHtml } from '../helpers/html.ts'
+
 import { APP_ENV, isAdmin } from '../config.ts'
 import { fetchGroups } from '../services/index.ts'
 import { proxyPoll } from '../services/telegram/proxy-poll.ts'
@@ -31,7 +33,7 @@ function sendCustomPollController(i18n: I18n) {
 			})
 			if (!result.messageId) {
 				await ctx.text('error.failedToProxyPoll', {
-					error: result.error ?? 'Unknown error (logged)'
+					error: escapeHtml(result.error ?? 'Unknown error (logged)')
 				})
 				return
 			}

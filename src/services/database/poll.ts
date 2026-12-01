@@ -20,14 +20,19 @@ export async function getPoll(
 	return poll ? mapPoll(poll) : null
 }
 
-export async function getPollByDate(
+export async function getDailyPoll(
 	database: Database,
-	date: Date
+	since: Date,
+	to: Date
 ): Promise<Poll | null> {
 	const poll = await database
 		.selectFrom('polls')
 		.selectAll()
-		.where('date', '=', date.getTime())
+		.where('date', '>=', since.getTime())
+		.where('date', '<', to.getTime())
+		.where('message_id', '>', 0)
+		.orderBy('message_id')
+		.limit(1)
 		.executeTakeFirst()
 	return poll ? mapPoll(poll) : null
 }

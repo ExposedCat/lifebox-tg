@@ -1,3 +1,4 @@
+import { pollCalendar, yearStart } from '../../helpers/calendar.ts'
 import { mean } from '../../helpers/math.ts'
 import type { Database } from '../../types/index.ts'
 import {
@@ -6,18 +7,22 @@ import {
 	groupRatesByMonth
 } from '../database/statistics.ts'
 
-const DAY_MS = 24 * 60 * 60 * 1000
+export const WRAPPED_YEAR = 2025
 
 export function getLongestRateStreak(dataPoints: { date: Date }[]) {
 	if (dataPoints.length === 0) return 0
 
 	let maxLength = 1
 	let currentLength = 1
-	for (let i = 1; i < dataPoints.length; i++) {
-		const diffTime =
-			dataPoints[i].date.getTime() - dataPoints[i - 1].date.getTime()
-		currentLength = diffTime <= DAY_MS ? currentLength + 1 : 1
+	let previousDay = pollCalendar(dataPoints[0].date).startOf('day')
+	for (const point of dataPoints.slice(1)) {
+		const day = pollCalendar(point.date).startOf('day')
+		if (day.equals(previousDay)) continue
+		currentLength = day.equals(previousDay.plus({ days: 1 }))
+			? currentLength + 1
+			: 1
 		maxLength = Math.max(maxLength, currentLength)
+		previousDay = day
 	}
 	return maxLength
 }
@@ -45,41 +50,43 @@ function getMonth(
 	parameter: 'worst' | 'happiest',
 	months: { date: Date; average: number }[]
 ) {
-	let average: number = parameter === 'worst' ? 3 : -3
-	let lowestDate: Date = new Date()
-	for (const month of months) {
-		if (
-			(parameter === 'worst' && month.average <= average) ||
-			(parameter === 'happiest' && month.average >= average)
-		) {
-			lowestDate = month.date
-			average = month.average
-		}
-	}
-	return {
-		index: lowestDate.getMonth(),
-		value: average
-	}
+	const best = months.reduce((best, month) =>
+		(
+			parameter === 'worst'
+				? month.average <= best.average
+				: month.average >= best.average
+		)
+			? month
+			: best
+	)
+	return { index: pollCalendar(best.date).month - 1, value: best.average }
 }
 
-// Years start at 01:00 local time, matching how the recap was always counted.
-const yearStart = (year: number) => new Date(year, 0, 1, 1)
-const yearEnd = (year: number) => new Date(year + 1, 0, 1)
+export async function hasWrappedVotes(database: Database, userId: number) {
+	const row = await database
+		.selectFrom('day_rates')
+		.select('user_id')
+		.where('user_id', '=', userId)
+		.where('value', 'is not', null)
+		.where('date', '>=', yearStart(WRAPPED_YEAR).getTime())
+		.where('date', '<', yearStart(WRAPPED_YEAR + 1).getTime())
+		.limit(1)
+		.executeTakeFirst()
+	return Boolean(row)
+}
 
 export async function getUserRecap(
 	database: Database,
 	userId: number,
 	year: number
 ) {
-	const [commonAverage, rates, userAveragePrev] = await Promise.all([
-		getAverageRateInRange(database, null, yearStart(year), yearEnd(year)),
-		getRatesInRange(database, userId, yearStart(year), yearEnd(year)),
-		getAverageRateInRange(
-			database,
-			userId,
-			yearStart(year - 1),
-			yearEnd(year - 1)
-		)
+	const since = yearStart(year)
+	const to = yearStart(year + 1)
+	const rates = await getRatesInRange(database, userId, since, to)
+	if (rates.length === 0) return null
+	const [commonAverage, userAveragePrev] = await Promise.all([
+		getAverageRateInRange(database, null, since, to),
+		getAverageRateInRange(database, userId, yearStart(year - 1), since)
 	])
 	const rawMonths = groupRatesByMonth(rates)
 	const rawDays = rates.map(({ date, value }) => ({ date, value }))

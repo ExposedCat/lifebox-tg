@@ -5,10 +5,12 @@ import type { InputPollOption } from 'grammy/types'
 import cron from 'node-schedule'
 
 import { APP_ENV } from '../../config.ts'
+import { POLL_TIME_ZONE, pollCalendar } from '../../helpers/calendar.ts'
+import { escapeHtml } from '../../helpers/html.ts'
 import type { Database, Group } from '../../types/index.ts'
 import { TelegramApiError } from '../../types/index.ts'
 import { fetchGroups } from '../database/group.crud.ts'
-import { createPoll, getPollByDate } from '../database/poll.ts'
+import { createPoll, getDailyPoll } from '../database/poll.ts'
 import { getUserNames } from '../database/user.names.ts'
 
 const WORD_JOINER = '⁠'
@@ -17,9 +19,6 @@ const SEND_ATTEMPTS = 6
 
 const t = (i18n: I18n, key: string, data?: Record<string, unknown>) =>
 	i18n.t(APP_ENV.POLL_LANG, key, data)
-
-/** Today's poll key: local midnight. */
-const today = () => new Date(new Date().toDateString())
 
 function pollOption(
 	number: string,
@@ -43,6 +42,7 @@ export async function sendDailyPoll(args: {
 	api: Api
 	i18n: I18n
 	chatId: number | string
+	signal?: AbortSignal
 }) {
 	const { api, i18n, chatId } = args
 	const { poll, message_id: messageId } = await api.sendPoll(
@@ -55,7 +55,9 @@ export async function sendDailyPoll(args: {
 			pollOption('-1', 'bad day', '6334458694331270658'),
 			pollOption('-2', 'horrible news', '6334676346093963090')
 		],
-		{ is_anonymous: false }
+		{ is_anonymous: false },
+		// grammY types this as the Node polyfill, but accepts native signals at runtime.
+		args.signal as Parameters<Api['sendPoll']>[4]
 	)
 	return { pollId: poll.id, messageId }
 }
@@ -103,6 +105,22 @@ export async function resendPoll(args: {
 	}
 
 	await api.forwardMessage(group.groupId, firstGroupId, messageId)
+	try {
+		await sendReminders(database, api, i18n, group)
+	} catch (error) {
+		console.warn(
+			`Job | Poll delivered but reminder failed for ${group.groupId}:`,
+			error
+		)
+	}
+}
+
+async function sendReminders(
+	database: Database,
+	api: Api,
+	i18n: I18n,
+	group: Group
+) {
 	const { tagUsers } = group.settings
 	if (tagUsers.length === 0) return
 
@@ -112,7 +130,10 @@ export async function resendPoll(args: {
 	)
 	const users = tagUsers
 		.map(user =>
-			t(i18n, 'partial.userTag', { id: user.userId, name: names[user.userId] })
+			t(i18n, 'partial.userTag', {
+				id: user.userId,
+				name: escapeHtml(names[user.userId] || APP_ENV.UNNAMED)
+			})
 		)
 		.join(', ')
 	await api.sendMessage(group.groupId, t(i18n, 'job.reminder', { users }), {
@@ -122,22 +143,64 @@ export async function resendPoll(args: {
 
 /** Posts today's poll to the public chat once; returns its message ID. */
 async function initializePoll(api: Api, i18n: I18n, database: Database) {
-	const date = today()
-	const existingPoll = await getPollByDate(database, date)
-	if (existingPoll?.messageId) {
-		return existingPoll.messageId
-	}
+	const day = pollCalendar(new Date()).startOf('day')
+	const date = day.toJSDate()
+	const nextDay = day.plus({ days: 1 }).toJSDate()
+	const key = date.getTime()
+	for (;;) {
+		const existing = await getDailyPoll(database, date, nextDay)
+		if (existing?.messageId) return existing.messageId
 
+		const now = Date.now()
+		const expires = now + 120_000
+		const claim = await database
+			.insertInto('daily_poll_claims')
+			.values({ date: key, expires_at: expires })
+			.onConflict(conflict =>
+				conflict
+					.column('date')
+					.doUpdateSet({ expires_at: expires })
+					.where('daily_poll_claims.expires_at', '<=', now)
+			)
+			.returning('date')
+			.executeTakeFirst()
+		if (!claim) {
+			await setTimeout(250)
+			continue
+		}
+		try {
+			// A previous owner may have completed between the lookup and the claim.
+			const published = await getDailyPoll(database, date, nextDay)
+			if (published?.messageId) return published.messageId
+			return await publishDailyPoll(api, i18n, database, date)
+		} finally {
+			await database
+				.deleteFrom('daily_poll_claims')
+				.where('date', '=', key)
+				.where('expires_at', '=', expires)
+				.execute()
+		}
+	}
+}
+
+async function publishDailyPoll(
+	api: Api,
+	i18n: I18n,
+	database: Database,
+	date: Date
+) {
+	const signal = AbortSignal.timeout(60_000)
 	for (let attempt = 1; attempt <= INITIAL_POLL_ATTEMPTS; attempt++) {
 		let sent: Awaited<ReturnType<typeof sendDailyPoll>>
 		try {
 			sent = await sendDailyPoll({
 				api,
 				i18n,
-				chatId: APP_ENV.PUBLIC_POLLS_CHAT_ID
+				chatId: APP_ENV.PUBLIC_POLLS_CHAT_ID,
+				signal
 			})
 		} catch (error) {
-			isChatNotFoundError(error)
+			if (!isChatNotFoundError(error) || signal.aborted) return null
 			if (attempt < INITIAL_POLL_ATTEMPTS) await setTimeout(1_000)
 			continue
 		}
@@ -158,10 +221,7 @@ export async function sendPoll(
 	group: Group,
 	pollMessageId?: number
 ) {
-	const messageId =
-		pollMessageId ??
-		(await getPollByDate(database, today()))?.messageId ??
-		(await initializePoll(api, i18n, database))
+	const messageId = pollMessageId ?? (await initializePoll(api, i18n, database))
 	if (!messageId) {
 		console.error("Job | Can't post poll: today's poll is unavailable")
 		return false
@@ -213,7 +273,7 @@ export async function populatePoll(api: Api, i18n: I18n, database: Database) {
 
 export function startSendPollJob(api: Api, i18n: I18n, database: Database) {
 	return cron.scheduleJob(
-		{ rule: APP_ENV.POLL_TIME, tz: 'Europe/Prague' },
+		{ rule: APP_ENV.POLL_TIME, tz: POLL_TIME_ZONE },
 		async () => {
 			try {
 				const { totalGroups, success } = await populatePoll(api, i18n, database)

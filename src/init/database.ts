@@ -77,6 +77,13 @@ async function migrateSchema(database: Database) {
 		.execute()
 	await database.schema.dropIndex('day_rates_date_idx').ifExists().execute()
 
+	await database.schema
+		.createIndex('day_rates_user_date_idx')
+		.ifNotExists()
+		.on('day_rates')
+		.columns(['user_id', 'date', 'rate_index'])
+		.execute()
+
 	// Every poll answer looks up the user's existing rate for that poll.
 	await database.schema
 		.createIndex('day_rates_user_poll_idx')
@@ -124,6 +131,15 @@ async function migrateSchema(database: Database) {
 		.ifNotExists()
 		.on('group_tag_users')
 		.column('user_id')
+		.execute()
+
+	// A short-lived reservation lets independent jobs coordinate a Telegram send
+	// without holding the SQLite writer lock during the network request.
+	await database.schema
+		.createTable('daily_poll_claims')
+		.ifNotExists()
+		.addColumn('date', 'integer', column => column.primaryKey())
+		.addColumn('expires_at', 'integer', column => column.notNull())
 		.execute()
 
 	await database.schema

@@ -1,4 +1,32 @@
-import ChartJsImage from 'chartjs-to-image'
+import { createCanvas } from '@napi-rs/canvas'
+import type { ChartConfiguration, ChartItem } from 'chart.js'
+import ChartDataLabels, {
+	type Context as DataLabelContext
+} from 'chartjs-plugin-datalabels'
+
+import { POLL_TIME_ZONE } from '../helpers/calendar.ts'
+
+// The datalabels plugin uses Chart.js's CommonJS element classes for instanceof checks.
+const { Chart }: typeof import('chart.js/auto') = require('chart.js/auto')
+
+async function renderChart<T extends 'line' | 'bar'>(
+	width: number,
+	height: number,
+	config: ChartConfiguration<T>
+) {
+	const canvas = createCanvas(width, height)
+	const ctx = canvas.getContext('2d')
+	const chart = new Chart(canvas as unknown as ChartItem, config)
+	try {
+		// Fill behind the chart so axes and labels stay readable in dark Telegram themes.
+		ctx.globalCompositeOperation = 'destination-over'
+		ctx.fillStyle = '#ffffff'
+		ctx.fillRect(0, 0, width, height)
+		return await canvas.encode('png')
+	} finally {
+		chart.destroy()
+	}
+}
 
 const COLORS = [
 	'#ff6384',
@@ -15,6 +43,7 @@ const randomColor = () =>
 		.padStart(6, '0')}`
 
 const labelFormatter = new Intl.DateTimeFormat('uk', {
+	timeZone: POLL_TIME_ZONE,
 	year: 'numeric',
 	month: '2-digit',
 	day: '2-digit'
@@ -37,18 +66,6 @@ type BoardChartColumn = {
 	entries: BoardChartEntry[]
 }
 
-type DataLabelContext = {
-	dataIndex: number
-	dataset: {
-		isHeader: boolean
-		positions: string[]
-		names: string[]
-		textColors: string[]
-		values: string[]
-		poops: { angle: number; offset: number; rotation: number }[][]
-	}
-}
-
 async function generateChart(userDatasets: Dataset[], averagePoints: Point[]) {
 	const labels = new Set(
 		userDatasets
@@ -68,16 +85,16 @@ async function generateChart(userDatasets: Dataset[], averagePoints: Point[]) {
 		borderColor: '#ffcd56'
 	})
 
-	const chart = new ChartJsImage()
-	chart.setConfig({
+	return renderChart(720, 360, {
 		type: 'line',
 		data: {
 			labels: [...labels],
 			datasets
 		},
 		options: {
+			animation: false,
 			spanGaps: true,
-			responsive: true,
+			responsive: false,
 			layout: {
 				padding: 20
 			},
@@ -89,12 +106,6 @@ async function generateChart(userDatasets: Dataset[], averagePoints: Point[]) {
 			}
 		}
 	})
-	chart.setWidth(720)
-	chart.setHeight(360)
-
-	chart.setChartJsVersion('4.1.1')
-
-	return chart.toBinary()
 }
 
 async function generateBoardsChart(columns: BoardChartColumn[]) {
@@ -187,7 +198,7 @@ async function generateBoardsChart(columns: BoardChartColumn[]) {
 					bottomRight: isBottom ? 7 : 0
 				}
 			}),
-			borderSkipped: false
+			borderSkipped: false as const
 		}
 	})
 	const headerDataset = {
@@ -203,145 +214,85 @@ async function generateBoardsChart(columns: BoardChartColumn[]) {
 		borderWidth: 0
 	}
 
-	const chart = new ChartJsImage()
-	chart.setConfig({
+	const rows = [...datasets, headerDataset]
+	const row = (context: DataLabelContext) => rows[context.datasetIndex]
+	function decoration(index: number) {
+		const item = (ctx: DataLabelContext) =>
+			row(ctx).poops[ctx.dataIndex]?.[index]
+		return {
+			display: (ctx: DataLabelContext) => Boolean(item(ctx)),
+			anchor: 'center' as const,
+			align: (ctx: DataLabelContext) => item(ctx)?.angle ?? 0,
+			offset: (ctx: DataLabelContext) => item(ctx)?.offset ?? 0,
+			rotation: (ctx: DataLabelContext) => (item(ctx)?.rotation ?? 0) + 180,
+			color: 'rgba(255, 246, 225, 0.5)',
+			font: { size: 21, family: 'Noto Color Emoji' },
+			formatter: () => '👍'
+		}
+	}
+	return renderChart(1200, Math.max(240, 80 + rowCount * 60), {
 		type: 'bar',
+		plugins: [ChartDataLabels],
 		data: {
 			labels: columns.map(column => column.title),
-			datasets: [...datasets, headerDataset]
+			datasets: rows
 		},
 		options: {
 			animation: false,
-			responsive: true,
+			responsive: false,
 			layout: { padding: { left: 28, right: 28, bottom: 16 } },
-			barPercentage: 0.9,
-			categoryPercentage: 0.92,
+			datasets: { bar: { barPercentage: 0.9, categoryPercentage: 0.92 } },
 			plugins: {
 				legend: { display: false },
-				// chartjs-to-image ships these callbacks as source text to the
-				// renderer, so they cannot close over local variables; that is why
-				// poop1..3 repeat themselves instead of coming from a factory.
 				datalabels: {
 					clip: true,
 					labels: {
-						poop1: {
-							display(context: DataLabelContext) {
-								return Boolean(context.dataset.poops[context.dataIndex]?.[0])
-							},
-							anchor: 'center',
-							align(context: DataLabelContext) {
-								return context.dataset.poops[context.dataIndex]?.[0]?.angle ?? 0
-							},
-							offset(context: DataLabelContext) {
-								return (
-									context.dataset.poops[context.dataIndex]?.[0]?.offset ?? 0
-								)
-							},
-							rotation(context: DataLabelContext) {
-								return (
-									(context.dataset.poops[context.dataIndex]?.[0]?.rotation ??
-										0) + 180
-								)
-							},
-							color: 'rgba(255, 246, 225, 0.5)',
-							font: { size: 21 },
-							formatter() {
-								return '👍'
-							}
-						},
-						poop2: {
-							display(context: DataLabelContext) {
-								return Boolean(context.dataset.poops[context.dataIndex]?.[1])
-							},
-							anchor: 'center',
-							align(context: DataLabelContext) {
-								return context.dataset.poops[context.dataIndex]?.[1]?.angle ?? 0
-							},
-							offset(context: DataLabelContext) {
-								return (
-									context.dataset.poops[context.dataIndex]?.[1]?.offset ?? 0
-								)
-							},
-							rotation(context: DataLabelContext) {
-								return (
-									(context.dataset.poops[context.dataIndex]?.[1]?.rotation ??
-										0) + 180
-								)
-							},
-							color: 'rgba(255, 246, 225, 0.5)',
-							font: { size: 21 },
-							formatter() {
-								return '👍'
-							}
-						},
-						poop3: {
-							display(context: DataLabelContext) {
-								return Boolean(context.dataset.poops[context.dataIndex]?.[2])
-							},
-							anchor: 'center',
-							align(context: DataLabelContext) {
-								return context.dataset.poops[context.dataIndex]?.[2]?.angle ?? 0
-							},
-							offset(context: DataLabelContext) {
-								return (
-									context.dataset.poops[context.dataIndex]?.[2]?.offset ?? 0
-								)
-							},
-							rotation(context: DataLabelContext) {
-								return (
-									(context.dataset.poops[context.dataIndex]?.[2]?.rotation ??
-										0) + 180
-								)
-							},
-							color: 'rgba(255, 246, 225, 0.5)',
-							font: { size: 21 },
-							formatter() {
-								return '👍'
-							}
-						},
+						poop1: decoration(0),
+						poop2: decoration(1),
+						poop3: decoration(2),
 						position: {
 							display(context: DataLabelContext) {
-								return !context.dataset.isHeader
+								return !row(context).isHeader
 							},
 							anchor: 'center',
 							align: 180,
 							offset: 123,
 							color(context: DataLabelContext) {
-								return context.dataset.textColors[context.dataIndex]
+								return row(context).textColors[context.dataIndex]
 							},
 							font: { size: 16, weight: 'bold' },
 							formatter(_value: number, context: DataLabelContext) {
-								return context.dataset.positions[context.dataIndex]
+								return row(context).positions[context.dataIndex]
 							}
 						},
 						name: {
 							anchor: 'center',
 							align: 'center',
 							color(context: DataLabelContext) {
-								return context.dataset.textColors[context.dataIndex]
+								return row(context).textColors[context.dataIndex]
 							},
 							font(context: DataLabelContext) {
-								return context.dataset.isHeader
+								return row(context).isHeader
 									? { size: 29, weight: 'bold' }
 									: { size: 18, weight: 'bold' }
 							},
 							formatter(_value: number, context: DataLabelContext) {
-								return context.dataset.names[context.dataIndex]
+								return row(context).names[context.dataIndex]
 							}
 						},
 						value: {
 							display(context: DataLabelContext) {
-								return !context.dataset.isHeader
+								return !row(context).isHeader
 							},
 							anchor: 'center',
 							align: 0,
 							offset: 97,
 							color(context: DataLabelContext) {
-								return context.dataset.textColors[context.dataIndex]
+								return row(context).textColors[context.dataIndex]
 							},
 							font: { size: 17, weight: 'bold' },
 							formatter(_value: number, context: DataLabelContext) {
-								return context.dataset.values[context.dataIndex]
+								return row(context).values[context.dataIndex]
 							}
 						}
 					}
@@ -361,12 +312,6 @@ async function generateBoardsChart(columns: BoardChartColumn[]) {
 			}
 		}
 	})
-	chart.setWidth(1200)
-	chart.setHeight(Math.max(240, 80 + rowCount * 60))
-	chart.setBackgroundColor('#ffffff')
-	chart.setChartJsVersion('4.1.1')
-
-	return chart.toBinary()
 }
 
 export { generateBoardsChart, generateChart }

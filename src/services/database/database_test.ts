@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 
 import { connectToDb } from '../../init/database.ts'
-import type { Database } from '../../types/index.ts'
-import { getUserRecap } from '../statistics/recap.ts'
+import { type Database, ValueState } from '../../types/index.ts'
+import { getValueState } from '../statistics/get-value-state.ts'
+import { getUserRecap, hasWrappedVotes } from '../statistics/recap.ts'
 import {
 	createGroupIfNotExists,
 	getGroup,
@@ -10,7 +11,11 @@ import {
 	updateGroupSettings
 } from './group.crud.ts'
 import { getAverageLifeQuality, getUserAverages } from './statistics.ts'
-import { createUserIfNotExists, updateUserDayRate } from './user.crud.ts'
+import {
+	createUserIfNotExists,
+	getUserProfile,
+	updateUserDayRate
+} from './user.crud.ts'
 import { getTopLifeUsers } from './user.graph.ts'
 
 let db: Database
@@ -99,6 +104,7 @@ describe('getUserRecap', () => {
 		await updateUserDayRate(db, 2, 'B', 'p1', -2, new Date(2025, 0, 10))
 
 		const recap = await getUserRecap(db, 1, 2025)
+		if (!recap) throw new Error('Expected recap for rated year')
 		expect(recap.days).toBe(3)
 		expect(recap.average).toBe(1)
 		expect(recap.commonAverage).toBe(0.25)
@@ -109,6 +115,71 @@ describe('getUserRecap', () => {
 		expect(recap.happiestMonth).toEqual({ index: 0, value: 1.5 })
 		expect(recap.worstMonth).toEqual({ index: 2, value: 0 })
 	})
+})
+
+test('profile and ranking ignore missing votes and agree on negative rounding ties', async () => {
+	for (const id of [1, 2, 3])
+		await createUserIfNotExists(db, id, `User ${id}`, -1)
+	const values = [[1, null], [-1, 0, 0, 0], [null]]
+	for (const [user, votes] of values.entries()) {
+		await db
+			.insertInto('day_rates')
+			.values(
+				votes.map((value, i) => ({
+					user_id: user + 1,
+					poll_id: `p${i}`,
+					date: 0,
+					rate_index: i,
+					value
+				}))
+			)
+			.execute()
+	}
+	const top = await getTopLifeUsers(db, -1)
+	expect(top.list.map(it => it.lifeQuality)).toEqual([1, -0.2])
+	for (const [index, entry] of top.list.entries()) {
+		const profile = await getUserProfile(db, index + 1, -1)
+		expect(profile?.user.lifeQuality).toBe(entry.lifeQuality)
+		expect(profile?.averageLifeQuality).toBe(top.average)
+	}
+	expect(top.average).toBe(0.4)
+})
+
+test('normal rating band includes negative and zero group averages', () => {
+	expect(getValueState(-2, -1)).toBe(ValueState.Low)
+	expect(getValueState(-1, -1)).toBe(ValueState.Normal)
+	expect(getValueState(0, -1)).toBe(ValueState.High)
+	expect(getValueState(0, 0)).toBe(ValueState.Normal)
+})
+
+test('Wrapped uses Prague calendar days for the year, months and autumn streak', async () => {
+	const dates = [
+		'2024-12-31T23:59:59+01:00',
+		'2025-01-01T00:00:00+01:00',
+		'2025-02-01T00:00:00+01:00',
+		'2025-10-26T00:00:00+02:00',
+		'2025-10-27T00:00:00+01:00',
+		'2026-01-01T00:00:00+01:00'
+	]
+	for (const [i, date] of dates.entries()) {
+		await updateUserDayRate(
+			db,
+			1,
+			'Ann',
+			`p${i}`,
+			i === 2 ? 2 : 0,
+			new Date(date)
+		)
+	}
+	const recap = await getUserRecap(db, 1, 2025)
+	expect(recap?.days).toBe(4)
+	expect(recap?.rawMonths.map(group => group.rates.length)).toEqual([1, 1, 2])
+	expect(recap?.happiestMonth).toEqual({ index: 1, value: 2 })
+	expect(recap?.rateStreak).toBe(2)
+	expect(await hasWrappedVotes(db, 1)).toBe(true)
+	await updateUserDayRate(db, 2, 'Bob', 'old', 1, new Date(dates[0]))
+	expect(await hasWrappedVotes(db, 2)).toBe(false)
+	expect(await getUserRecap(db, 2, 2025)).toBeNull()
 })
 
 describe('group settings', () => {

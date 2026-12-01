@@ -1,7 +1,5 @@
-import { getUserRecap } from '../services/statistics/recap.ts'
+import { WRAPPED_YEAR, getUserRecap } from '../services/statistics/recap.ts'
 import type { Database } from '../types/index.ts'
-
-const WRAPPED_YEAR = 2025
 
 // The Wrapped mini app reads `ok`/`error` from the body, so failures keep
 // answering 200 with `ok: false`.
@@ -20,6 +18,12 @@ export function startApi(database: Database, port: number) {
 			}
 			try {
 				const recap = await getUserRecap(database, userId, WRAPPED_YEAR)
+				if (!recap)
+					return reply({
+						ok: false,
+						data: null,
+						error: `You have no rated days in ${WRAPPED_YEAR}. Vote in a daily poll to start your history.`
+					})
 				return reply({ ok: true, data: recap, error: null })
 			} catch (error) {
 				return reply({ ok: false, data: null, error: `${error}` })

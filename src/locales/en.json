@@ -2,7 +2,13 @@
 	"state": {
 		"started": "Hello, ${username}!\nThis bot is the only one who cares about your life\nSee your /profile\nSee your life quality /history",
 		"recap-2024-explanation": "- Days rated: you rated this number of days\n- Average day rate: an average of all your rates since 2024.01.01\n- Happiness: comparison of your average rate to the average rate of all other users\n- Happiest and worst months: months with your highest and lowest (average) rates\n- In a row: number of days when your life quality* was raising/falling/remaining the same.\n\n*Life quality of a given day is an average rate of this and 6 previous days",
-		"wrapped": "Press the button above to view<a href=\"https://t.me/Lifebox_Robot/wrapped\"> </a>2025 Wrapped"
+		"wrappedEmpty": "You have no rated days in ${year}. Vote in a daily poll to start your history.",
+		"wrapped": "Press the button above to view<a href=\"https://t.me/Lifebox_Robot/wrapped\"> </a>${year} Wrapped"
+	},
+	"board": {
+		"chat": "Chat",
+		"global": "Global",
+		"emptyGlobal": "No rated users found yet."
 	},
 	"settings": {
 		"title": "Group settings",

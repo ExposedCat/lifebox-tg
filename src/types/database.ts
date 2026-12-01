@@ -50,6 +50,7 @@ type DatabaseSchema = {
 		user_index: number
 		user_id: number
 	}
+	daily_poll_claims: { date: number; expires_at: number }
 	polls: {
 		poll_id: string
 		message_id: number | null
