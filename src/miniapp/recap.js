@@ -1,12 +1,19 @@
 import { startAurora } from './aurora.js'
-import { buildRecap, distribution, sum, weekdays } from './metrics.js'
+import { finaleScreen, playFinale } from './finale.js'
+import {
+	NO_POLL_DAYS,
+	buildRecap,
+	distribution,
+	palette,
+	sum,
+	weekdays
+} from './metrics.js'
 import { startSnow } from './snow.js'
 import { averagePitch, ratingPitch, sound } from './sound.js'
 import { startStars } from './stars.js'
 
 const $ = q => document.querySelector(q)
-const palette = ['#da84aa', '#edaa8c', '#909bb6', '#d3eca0', '#50c6b0'],
-	empty = '#1c1c1e',
+const empty = '#1c1c1e',
 	names = [
 		'Horrible news',
 		'Bad day',
@@ -44,23 +51,6 @@ const dateFormat = new Intl.DateTimeFormat('en-US', {
 	timeZone: 'UTC'
 })
 const DAY = 864e5
-// Days the bot posted no daily poll (outages and the 2026 server move), so
-// nobody could rate them.
-const NO_POLL_DAYS = new Set([
-	'2026-03-25',
-	'2026-06-26',
-	'2026-07-06',
-	'2026-07-07',
-	'2026-07-08',
-	'2026-07-09',
-	'2026-07-10',
-	'2026-07-11',
-	'2026-07-12',
-	'2026-07-13',
-	'2026-07-14',
-	'2026-07-15',
-	'2026-10-17'
-])
 const d = i => new Date(Date.UTC(recap.year, 0, i + 1)),
 	formatDay = i => dateFormat.format(d(i)),
 	range = (a, b) =>
@@ -91,12 +81,14 @@ const titles = {
 	weekUsual: 'Most usual weekday',
 	weekWorst: 'Toughest weekday',
 	month: 'Months',
-	year: 'Year over year'
+	year: 'Year over year',
+	rune: 'Your rune'
 }
 
 let recap,
 	pageIndex = 0,
-	streakOn = false
+	streakOn = false,
+	finaleSeen = false
 
 const heading = (text, sub = '') =>
 	`<h1>${text}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}`
@@ -453,7 +445,8 @@ function screen(key) {
 		cal: calendarScreen,
 		mix: ratingScreen,
 		month: monthScreen,
-		year: yearScreen
+		year: yearScreen,
+		rune: () => finaleScreen(recap)
 	}[key]()
 }
 
@@ -520,6 +513,7 @@ function moodOf(key) {
 	if (key.startsWith('after')) return clamp(mean(recap.next[key.at(-1)]))
 	if (key === 'month')
 		return clamp(Math.max(...recap.monthly.filter(v => v.length).map(mean)))
+	if (key === 'rune') return clamp((recap.rune.score - 50) / 30)
 	if (key === 'year') {
 		const last = recap.history.at(-1),
 			share = percent(recap.counts[3] + recap.counts[4], recap.values.length)
@@ -660,6 +654,7 @@ function refresh(direction = 0) {
 	$('.control').hidden = recap.keys.length === 1
 	const el = $('.slide')
 	transition?.cancel()
+	$('.finale-fx')?.remove()
 	el.innerHTML = screen(recap.keys[pageIndex])
 	el.dataset.screen = recap.keys[pageIndex].replace(/\d$/, '')
 	el.scrollTop = 0
@@ -687,7 +682,16 @@ function refresh(direction = 0) {
 		key === 'bright' ||
 		(key === 'year' &&
 			el.querySelector('.sub')?.textContent.includes('brightest year'))
-	if (brightest) flare(settle)
+	if (key === 'rune') {
+		// The full reveal plays once; later visits open straight onto the result.
+		playFinale(el, recap, {
+			instant: motion.matches || finaleSeen,
+			haptic,
+			snow,
+			opened: () => flare(0.2, false)
+		})
+		finaleSeen = true
+	} else if (brightest) flare(settle)
 	else if (direction > 0 && pageIndex === recap.keys.length - 1) {
 		setTimeout(() => {
 			sound.play('resolve')

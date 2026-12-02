@@ -1,3 +1,22 @@
+// Days the bot posted no daily poll (outages and the 2026 server move), so
+// nobody could rate them.
+export const NO_POLL_DAYS = new Set([
+	'2026-03-25',
+	'2026-06-26',
+	'2026-07-06',
+	'2026-07-07',
+	'2026-07-08',
+	'2026-07-09',
+	'2026-07-10',
+	'2026-07-11',
+	'2026-07-12',
+	'2026-07-13',
+	'2026-07-14',
+	'2026-07-15',
+	'2026-10-17'
+])
+/** Rating colours from −2 to +2. */
+export const palette = ['#da84aa', '#edaa8c', '#909bb6', '#d3eca0', '#50c6b0']
 export const sum = values => values.reduce((total, value) => total + value, 0)
 export const rated = days => days.filter(value => value !== null)
 export const distribution = values => {
@@ -94,6 +113,9 @@ export function buildRecap({ year, days, history = [] }) {
 		if (monthly.filter(v => v.length).length > 1) keys.push('month')
 		if (history.length) keys.push('year')
 	}
+	const rune =
+		values.length >= RUNE_MIN_DAYS ? readRune(year, days, next[0]) : null
+	if (rune) keys.push('rune')
 	return {
 		year,
 		days,
@@ -106,6 +128,68 @@ export function buildRecap({ year, days, history = [] }) {
 		stretches,
 		bright,
 		keys,
-		history
+		history,
+		rune
 	}
+}
+
+/** A year needs this many rated days before it gets a rune. */
+export const RUNE_MIN_DAYS = 14
+
+/**
+ * The year's score and rune. The score blends four parts, each 0–100:
+ * mood (the average, −2 → 0 and +2 → 100), kept up (rated days out of the
+ * polls since the first rating), steady (how little the rating moves from one
+ * day to the next) and bounce-back (days after a tough one that were 0 or
+ * better). Three rare runes go first; otherwise mood and swings pick one of six.
+ */
+export function readRune(year, days, afterTough) {
+	const values = rated(days)
+	const n = values.length
+	const first = days.findIndex(v => v !== null)
+	let polls = 0
+	for (let i = first; i < days.length; i++)
+		if (
+			!NO_POLL_DAYS.has(
+				new Date(Date.UTC(year, 0, i + 1)).toISOString().slice(0, 10)
+			)
+		)
+			polls++
+	const changes = []
+	for (let i = 1; i < days.length; i++)
+		if (days[i] !== null && days[i - 1] !== null)
+			changes.push(Math.abs(days[i] - days[i - 1]))
+	const mean = xs => (xs.length ? sum(xs) / xs.length : 0)
+	const average = mean(values),
+		swing = mean(changes),
+		kept = Math.min(1, n / Math.max(1, polls)),
+		bounce = afterTough.length
+			? afterTough.filter(v => v >= 0).length / afterTough.length
+			: 1,
+		zeros = values.filter(v => v === 0).length / n,
+		half = Math.floor(n / 2),
+		rise = mean(values.slice(half)) - mean(values.slice(0, half))
+	const parts = {
+		mood: Math.round(((average + 2) / 4) * 100),
+		kept: Math.round(kept * 100),
+		steady: Math.round(Math.max(0, 1 - swing / 2) * 100),
+		bounce: Math.round(bounce * 100)
+	}
+	const score = Math.round(
+		0.45 * parts.mood +
+			0.25 * parts.kept +
+			0.15 * parts.steady +
+			0.15 * parts.bounce
+	)
+	let key
+	if (n >= 40 && rise >= 0.6) key = 'sun'
+	else if (n >= 30 && zeros >= 0.6) key = 'keel'
+	else if (n >= 150 && kept >= 0.88) key = 'chron'
+	else {
+		const swings = swing >= 0.75
+		if (average >= 0.6) key = swings ? 'aurora' : 'hearth'
+		else if (average >= 0) key = swings ? 'wind' : 'fjord'
+		else key = swings ? 'storm' : 'winter'
+	}
+	return { key, score, parts }
 }

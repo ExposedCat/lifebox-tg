@@ -56,3 +56,44 @@ test('weekday screens need eight ratings per weekday and collapse when even', ()
 	expect(week.worst).toEqual([6])
 	expect(week.usualest).toEqual([1, 2, 3, 4, 5])
 })
+
+test('short years get no rune; the rune screen comes last', () => {
+	expect(recap(Array(13).fill(1)).rune).toBeNull()
+	const result = recap(Array(20).fill(1))
+	expect(result.keys.at(-1)).toBe('rune')
+})
+
+test('the score blends mood, kept up, steady and bounce-back', () => {
+	const { score, parts } = recap(Array(20).fill(2)).rune
+	expect(parts).toEqual({ mood: 100, kept: 100, steady: 100, bounce: 100 })
+	expect(score).toBe(100)
+	// Every other day rated: half the polls kept, and no neighbours to compare.
+	const sparse = recap(Array.from({ length: 40 }, (_, i) => (i % 2 ? null : 0)))
+	expect(sparse.rune.parts.kept).toBe(50)
+	expect(sparse.rune.parts.mood).toBe(50)
+})
+
+test('rare runes win over the mood and swings grid', () => {
+	const rune = days => recap(days).rune.key
+	expect(rune(Array(20).fill(1))).toBe('hearth')
+	expect(rune(Array.from({ length: 20 }, (_, i) => (i % 2 ? 2 : 0)))).toBe(
+		'aurora'
+	)
+	expect(
+		rune(
+			Array(20)
+				.fill(0)
+				.map((_, i) => (i % 4 ? 0 : 1))
+		)
+	).toBe('fjord')
+	expect(rune(Array.from({ length: 20 }, (_, i) => (i % 2 ? -1 : 1)))).toBe(
+		'wind'
+	)
+	expect(rune(Array(20).fill(-1))).toBe('winter')
+	expect(rune(Array.from({ length: 20 }, (_, i) => (i % 2 ? -2 : 0)))).toBe(
+		'storm'
+	)
+	expect(rune([...Array(20).fill(-1), ...Array(20).fill(1)])).toBe('sun')
+	expect(rune(Array(30).fill(0))).toBe('keel')
+	expect(rune(Array(150).fill(1))).toBe('chron')
+})
