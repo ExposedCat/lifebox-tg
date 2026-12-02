@@ -67,8 +67,11 @@ export function engine(ctx) {
 		node.connect(g).connect(reverb)
 	}
 	function partials(at, frequency, list, { gain, pan = 0, send = 0.45 }) {
-		const panner = ctx.createStereoPanner()
-		panner.pan.value = pan
+		// Older WebKit has no stereo panner; play those voices centred.
+		const panner = ctx.createStereoPanner
+			? ctx.createStereoPanner()
+			: ctx.createGain()
+		if (panner.pan) panner.pan.value = pan
 		out(panner, send)
 		for (const [ratio, level, decay] of list) {
 			const o = ctx.createOscillator(),
@@ -261,17 +264,20 @@ export function engine(ctx) {
 }
 
 const KEY = 'wrapped-sound'
+// The loop and effects peak around −9 dBFS: loud enough for a phone speaker.
+const LEVEL = 1.8
 let ctx = null,
 	voices = null,
-	on = false,
+	on = true,
 	loop = 0,
 	nextBar = 0,
 	barIndex = 0,
-	lastMood = 0
+	lastMood = 0,
+	keepAlive = null
 try {
-	on = localStorage.getItem(KEY) === 'on'
+	on = localStorage.getItem(KEY) !== 'off'
 } catch {
-	// Storage unavailable: start muted.
+	// Storage unavailable: sound stays on by default.
 }
 
 /** Schedules bars a little ahead of time so timers can be late without gaps. */
@@ -290,7 +296,7 @@ function start() {
 		voices.mood(ctx.currentTime, lastMood)
 	}
 	ctx.resume?.()
-	voices.fade(ctx.currentTime, 1, 2)
+	voices.fade(ctx.currentTime, LEVEL, 2)
 	nextBar = Math.max(nextBar, ctx.currentTime + 0.1)
 	clearInterval(loop)
 	loop = setInterval(sequence, 300)
@@ -298,15 +304,84 @@ function start() {
 }
 function stop() {
 	clearInterval(loop)
+	keepAlive?.pause()
 	if (!ctx) return
 	voices.fade(ctx.currentTime, 0, 0.6)
 	setTimeout(() => on || ctx.suspend(), 700)
+}
+
+/** A short silent WAV, looped on an <audio> element (see `unlock`). */
+function silence() {
+	const rate = 8000,
+		length = rate / 4,
+		view = new DataView(new ArrayBuffer(44 + length))
+	const text = (at, value) =>
+		[...value].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)))
+	text(0, 'RIFF')
+	view.setUint32(4, 36 + length, true)
+	text(8, 'WAVEfmt ')
+	view.setUint32(16, 16, true)
+	view.setUint16(20, 1, true)
+	view.setUint16(22, 1, true)
+	view.setUint32(24, rate, true)
+	view.setUint32(28, rate, true)
+	view.setUint16(32, 1, true)
+	view.setUint16(34, 8, true)
+	text(36, 'data')
+	view.setUint32(40, length, true)
+	for (let i = 0; i < length; i++) view.setUint8(44 + i, 128)
+	const audio = new Audio(
+		URL.createObjectURL(new Blob([view.buffer], { type: 'audio/wav' }))
+	)
+	audio.loop = true
+	audio.setAttribute('playsinline', '')
+	return audio
+}
+
+/**
+ * Starts sound from inside a tap. Browsers only let audio start from a
+ * gesture, and iOS only from the end of a touch or a click. iOS also mutes Web
+ * Audio while the ringer switch is on silent unless the page plays as media:
+ * newer versions accept `audioSession.type`, older ones switch once an <audio>
+ * element is playing.
+ */
+function unlock() {
+	if (!on) return
+	if (navigator.audioSession) navigator.audioSession.type = 'playback'
+	else {
+		keepAlive ??= silence()
+		keepAlive.play().catch(() => undefined)
+	}
+	start()
+	if (!ctx) return
+	// A one-sample sound started inside the gesture wakes WebKit's audio output.
+	const blip = ctx.createBufferSource()
+	blip.buffer = ctx.createBuffer(1, 1, 22050)
+	blip.connect(ctx.destination)
+	blip.start(0)
+}
+
+const GESTURES = ['touchend', 'pointerup', 'click', 'keydown']
+function armUnlock() {
+	const wake = () => {
+		unlock()
+		ctx?.resume?.().then(() => {
+			if (ctx.state === 'running')
+				for (const name of GESTURES) removeEventListener(name, wake, true)
+		})
+	}
+	for (const name of GESTURES) addEventListener(name, wake, true)
 }
 
 export const sound = {
 	get on() {
 		return on
 	},
+	/** "running" once audio is actually playing. */
+	get state() {
+		return ctx?.state ?? 'none'
+	},
+	/** Called from the sound button's click, itself a gesture. */
 	set(value) {
 		on = value
 		try {
@@ -314,19 +389,17 @@ export const sound = {
 		} catch {
 			// Storage unavailable: the choice lasts until the app closes.
 		}
-		if (on) start()
+		if (on) unlock()
 		else stop()
 	},
-	/** Browsers only start audio from a gesture, so a remembered "on" waits for the first tap. */
-	resumeOnGesture() {
+	/**
+	 * Sound is on unless the viewer turned it off. Try to start right away
+	 * (some webviews allow it), and otherwise on the first tap anywhere.
+	 */
+	autostart() {
 		if (!on) return
-		const wake = () => {
-			removeEventListener('pointerdown', wake, true)
-			removeEventListener('keydown', wake, true)
-			if (on) start()
-		}
-		addEventListener('pointerdown', wake, true)
-		addEventListener('keydown', wake, true)
+		start()
+		armUnlock()
 	},
 	mood(m) {
 		lastMood = m
@@ -343,6 +416,10 @@ document.addEventListener('visibilitychange', () => {
 	if (!ctx || !on) return
 	if (document.hidden) {
 		clearInterval(loop)
+		keepAlive?.pause()
 		ctx.suspend()
-	} else start()
+	} else {
+		keepAlive?.play().catch(() => undefined)
+		start()
+	}
 })

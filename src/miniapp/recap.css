@@ -162,6 +162,14 @@ a:focus-visible {
 .slide::-webkit-scrollbar {
 	display: none;
 }
+/* Centre each screen vertically once its charts have reached full height;
+   auto margins fall back to zero when the screen has to scroll. */
+.slide > :first-child {
+	margin-top: auto;
+}
+.slide > :last-child {
+	margin-bottom: auto;
+}
 h1,
 p {
 	margin: 0;

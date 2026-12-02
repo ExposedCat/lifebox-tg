@@ -882,7 +882,7 @@ soundButton.onclick = () => {
 	paintSoundButton()
 }
 paintSoundButton()
-sound.resumeOnGesture()
+sound.autostart()
 startAurora($('.aurora'), motion)
 const stars = startStars($('.stars'), motion)
 const snow = startSnow($('.snow'), motion)
