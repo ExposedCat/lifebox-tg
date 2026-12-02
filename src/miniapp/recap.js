@@ -722,19 +722,51 @@ document.addEventListener('keydown', e => {
 	if (e.key === 'ArrowRight') go(pageIndex + 1)
 	if (e.key === 'ArrowLeft') go(pageIndex - 1)
 })
-// Columns shake a little snow off their tops, with a tine, as they finish growing.
-$('.slide').addEventListener('animationend', e => {
-	if (e.animationName !== 'grow' || !e.target.matches('.well > i')) return
-	const height = Number(e.target.style.getPropertyValue('--h'))
+/**
+ * When a cubic-bezier(x1, y1, x2, y2) easing first reaches `value`, as a
+ * fraction of the animation's duration.
+ */
+function easingReaches(x1, y1, x2, y2, value) {
+	const at = (a, b, s) =>
+		3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3
+	let low = 0,
+		high = 1
+	for (let i = 0; i < 24; i++) {
+		const mid = (low + high) / 2
+		if (at(y1, y2, mid) < value) low = mid
+		else high = mid
+	}
+	return at(x1, x2, high)
+}
+// Matches the grow animation's easing in recap.css: the bar is all but full
+// a little before halfway, long before the animation formally ends.
+const BAR_TOP = easingReaches(0.2, 0.75, 0.2, 1, 0.95)
+
+// Columns knock a little snow off their tops, with a tine, the moment they reach full height.
+$('.slide').addEventListener('animationstart', e => {
+	const bar = e.target
+	if (e.animationName !== 'grow' || !bar.matches('.well > i')) return
+	const height = Number(bar.style.getPropertyValue('--h'))
 	if (!(height > 0)) return
-	const rect = e.target.getBoundingClientRect()
-	snow.shake(rect, Math.max(2, Math.min(9, Math.round(rect.width / 6))))
-	sound.play(
-		'settle',
-		0,
-		height,
-		((rect.left + rect.width / 2) / innerWidth) * 1.2 - 0.6
-	)
+	const duration =
+		Number.parseFloat(getComputedStyle(bar).animationDuration) * 1000
+	setTimeout(() => {
+		if (!bar.isConnected) return
+		const rect = bar.getBoundingClientRect(),
+			// The bar may still be a hair short of full; aim at its final top.
+			top = {
+				left: rect.left,
+				width: rect.width,
+				top: rect.bottom - bar.offsetHeight
+			}
+		snow.shake(top, Math.max(2, Math.min(9, Math.round(rect.width / 6))))
+		sound.play(
+			'settle',
+			0,
+			height,
+			((rect.left + rect.width / 2) / innerWidth) * 1.2 - 0.6
+		)
+	}, duration * BAR_TOP)
 })
 $('.slide').addEventListener('click', e => {
 	const cell = e.target.closest?.('.months .grid i:not(.pad)')
