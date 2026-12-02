@@ -268,16 +268,16 @@ const KEY = 'wrapped-sound'
 const LEVEL = 1.8
 let ctx = null,
 	voices = null,
-	on = true,
+	on = false,
 	loop = 0,
 	nextBar = 0,
 	barIndex = 0,
 	lastMood = 0,
 	keepAlive = null
 try {
-	on = localStorage.getItem(KEY) !== 'off'
+	on = localStorage.getItem(KEY) === 'on'
 } catch {
-	// Storage unavailable: sound stays on by default.
+	// Storage unavailable: sound stays off.
 }
 
 /** Schedules bars a little ahead of time so timers can be late without gaps. */
@@ -393,8 +393,8 @@ export const sound = {
 		else stop()
 	},
 	/**
-	 * Sound is on unless the viewer turned it off. Try to start right away
-	 * (some webviews allow it), and otherwise on the first tap anywhere.
+	 * Sound is off unless the viewer turned it on. If they did, try to start
+	 * right away (some webviews allow it), and otherwise on the first tap.
 	 */
 	autostart() {
 		if (!on) return
