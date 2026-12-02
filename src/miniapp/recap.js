@@ -1,5 +1,6 @@
 import { startAurora } from './aurora.js'
 import { buildRecap, distribution, sum, weekdays } from './metrics.js'
+import { startSnow } from './snow.js'
 import { averagePitch, ratingPitch, sound } from './sound.js'
 import { startStars } from './stars.js'
 
@@ -546,6 +547,7 @@ function flare(delay = 0, sparkle = true) {
 		if (sparkle) {
 			sound.play('shimmer')
 			haptic('notify', 'success')
+			snow.fall(6, 22)
 		}
 		if (motion.matches) return
 		$('.aurora').animate(
@@ -632,13 +634,18 @@ function refresh(direction = 0) {
 	const key = recap.keys[pageIndex],
 		mood = moodOf(key)
 	setMood(mood)
+	snow.clear()
 	if (direction) {
-		sound.play('whoosh', 0, direction)
+		sound.play('turn', 0, direction)
 		haptic('selection')
 		stars.shift(direction)
 	}
 	let settle = 0
-	if (key === 'cal' && recap.values.length > 1) playYear()
+	if (key === 'cal' && recap.values.length > 1) {
+		playYear()
+		snow.fall(5, 10)
+	}
+	if (key === 'weekBest') snow.fall(5, 12)
 	for (const box of el.querySelectorAll('.vstrip')) settle = playStrip(box)
 	const brightest =
 		key === 'bright' ||
@@ -647,10 +654,11 @@ function refresh(direction = 0) {
 	if (brightest) flare(settle)
 	else if (direction > 0 && pageIndex === recap.keys.length - 1) {
 		setTimeout(() => {
-			sound.play('resolve', 0, mood)
+			sound.play('resolve')
 			haptic('impact', 'medium')
 		}, 400)
 		flare(0.4, false)
+		snow.fall(6, 16)
 	}
 	if (direction && !motion.matches) {
 		transition = el.animate(
@@ -713,6 +721,20 @@ $('#forward').onclick = () =>
 document.addEventListener('keydown', e => {
 	if (e.key === 'ArrowRight') go(pageIndex + 1)
 	if (e.key === 'ArrowLeft') go(pageIndex - 1)
+})
+// Columns shake a little snow off their tops, with a tine, as they finish growing.
+$('.slide').addEventListener('animationend', e => {
+	if (e.animationName !== 'grow' || !e.target.matches('.well > i')) return
+	const height = Number(e.target.style.getPropertyValue('--h'))
+	if (!(height > 0)) return
+	const rect = e.target.getBoundingClientRect()
+	snow.shake(rect, Math.max(2, Math.min(9, Math.round(rect.width / 6))))
+	sound.play(
+		'settle',
+		0,
+		height,
+		((rect.left + rect.width / 2) / innerWidth) * 1.2 - 0.6
+	)
 })
 $('.slide').addEventListener('click', e => {
 	const cell = e.target.closest?.('.months .grid i:not(.pad)')
@@ -831,4 +853,5 @@ paintSoundButton()
 sound.resumeOnGesture()
 startAurora($('.aurora'), motion)
 const stars = startStars($('.stars'), motion)
+const snow = startSnow($('.snow'), motion)
 loadRecap()

@@ -1,34 +1,42 @@
 /**
- * "Polar night": a synthesised ambience and the recap's sound effects. Nothing
- * is downloaded; every sound is built from oscillators and noise.
+ * "Winter night": a quiet, festive music-box loop and the recap's bell-like
+ * effects. Nothing is downloaded; every sound is built from sine partials.
  *
  * `engine(ctx)` works on any AudioContext (an OfflineAudioContext renders a
  * preview); `sound` wraps a live one behind the on/off switch.
  */
 
-// A minor pentatonic from A3 upwards.
-const SCALE = [0, 3, 5, 7, 10]
+// D major pentatonic (A B D E F#) from A3 upwards.
+const SCALE = [0, 2, 5, 7, 9]
 const pitch = k =>
 	220 * 2 ** ((Math.floor(k / 5) * 12 + SCALE[((k % 5) + 5) % 5]) / 12)
-/** −2 → A3, −1 → D4, 0 → G4, +1 → C5, +2 → E5. */
+const midi = n => 440 * 2 ** ((n - 69) / 12)
+/** −2 → A3, −1 → D4, 0 → F#4, +1 → B4, +2 → E5. */
 export const ratingPitch = value => pitch(2 * value + 4)
 /** An average from −2 to +2 lands on one of eleven notes, A3 to A5. */
 export const averagePitch = average =>
 	pitch(Math.round((Math.max(-2, Math.min(2, average)) + 2) * 2.5))
 
-function noise(ctx, seconds) {
-	const buffer = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate)
-	const data = buffer.getChannelData(0)
-	for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-	return buffer
-}
-function hall(ctx, seconds = 3.4) {
+// Eight bars that loop: D, Bm, Em, A, D, G, Em, A (as MIDI chord tones).
+const CHORDS = [
+	[62, 66, 69],
+	[59, 62, 66],
+	[64, 67, 71],
+	[57, 61, 64],
+	[62, 66, 69],
+	[55, 59, 62],
+	[64, 67, 71],
+	[57, 61, 64]
+]
+export const BAR = (4 * 60) / 66
+
+function hall(ctx, seconds = 2.6) {
 	const length = ctx.sampleRate * seconds,
 		buffer = ctx.createBuffer(2, length, ctx.sampleRate)
 	for (let c = 0; c < 2; c++) {
 		const data = buffer.getChannelData(c)
 		for (let i = 0; i < length; i++)
-			data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 3.4
+			data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 4
 	}
 	return buffer
 }
@@ -44,9 +52,11 @@ export function engine(ctx) {
 	const reverb = ctx.createConvolver(),
 		wet = ctx.createGain()
 	reverb.buffer = hall(ctx)
-	wet.gain.value = 0.75
+	wet.gain.value = 0.55
 	reverb.connect(wet).connect(master)
-	const air = noise(ctx, 3)
+	let mood = 0,
+		previous = 81,
+		chord = CHORDS[0]
 
 	/** Sends a voice to the mix, part of it through the hall. */
 	function out(node, send) {
@@ -56,109 +66,90 @@ export function engine(ctx) {
 		g.gain.value = send
 		node.connect(g).connect(reverb)
 	}
-	function lfo(rate, depth, param, at) {
-		const o = ctx.createOscillator(),
-			g = ctx.createGain()
-		o.frequency.value = rate
-		g.gain.value = depth
-		o.connect(g).connect(param)
-		o.start(at)
-		return o
-	}
-	function envelope(param, at, peak, attack, decay) {
-		param.setValueAtTime(0, at)
-		param.linearRampToValueAtTime(peak, at + attack)
-		param.exponentialRampToValueAtTime(1e-4, at + attack + decay)
-	}
-
-	let pad = null
-	/** The constant bed: a soft A-minor drone that breathes, and faint wind. */
-	function startDrone(at) {
-		const filter = ctx.createBiquadFilter(),
-			body = ctx.createGain(),
-			nodes = []
-		filter.type = 'lowpass'
-		filter.frequency.value = 560
-		filter.Q.value = 0.6
-		body.gain.value = 0.055
-		filter.connect(body)
-		out(body, 0.6)
-		const voice = (type, frequency, detune, level) => {
-			const o = ctx.createOscillator(),
-				g = ctx.createGain()
-			o.type = type
-			o.frequency.value = frequency
-			o.detune.value = detune
-			g.gain.value = level
-			o.connect(g).connect(filter)
-			o.start(at)
-			nodes.push(o)
-			return [o, g]
-		}
-		// Pitched high enough for phone speakers, which drop everything under ~200 Hz.
-		voice('sawtooth', 110, -7, 0.32)
-		voice('sawtooth', 110, 7, 0.32)
-		voice('triangle', 164.81, 0, 0.5)
-		voice('sine', 220, 3, 0.4)
-		const [third, thirdLevel] = voice('sine', 261.63, 0, 0.12)
-		nodes.push(
-			lfo(0.071, 0.016, body.gain, at),
-			lfo(0.043, 170, filter.frequency, at)
-		)
-		const wind = ctx.createBufferSource(),
-			band = ctx.createBiquadFilter(),
-			gust = ctx.createGain()
-		wind.buffer = air
-		wind.loop = true
-		band.type = 'bandpass'
-		band.frequency.value = 700
-		band.Q.value = 0.8
-		gust.gain.value = 0.022
-		wind.connect(band).connect(gust)
-		out(gust, 0.5)
-		wind.start(at)
-		nodes.push(
-			wind,
-			lfo(0.031, 320, band.frequency, at),
-			lfo(0.053, 0.012, gust.gain, at)
-		)
-		pad = { filter, third, thirdLevel, nodes }
-	}
-
-	function bell(
-		at,
-		frequency,
-		{ gain = 0.05, decay = 1.6, pan = 0, send = 0.45 } = {}
-	) {
+	function partials(at, frequency, list, { gain, pan = 0, send = 0.45 }) {
 		const panner = ctx.createStereoPanner()
 		panner.pan.value = pan
 		out(panner, send)
-		for (const [ratio, level, length] of [
-			[1, 1, 1],
-			[2, 0.28, 0.45],
-			[2.76, 0.12, 0.22]
-		]) {
+		for (const [ratio, level, decay] of list) {
 			const o = ctx.createOscillator(),
 				g = ctx.createGain()
 			o.frequency.value = frequency * ratio
-			envelope(g.gain, at, gain * level, 0.006, decay * length)
+			g.gain.setValueAtTime(0, at)
+			g.gain.linearRampToValueAtTime(gain * level, at + 0.004)
+			g.gain.exponentialRampToValueAtTime(1e-4, at + 0.004 + decay)
 			o.connect(g).connect(panner)
 			o.start(at)
-			o.stop(at + 0.006 + decay * length + 0.05)
+			o.stop(at + decay + 0.05)
 		}
 	}
-	function blip(at, frequency, gain, length, type = 'triangle', send = 0.1) {
-		const o = ctx.createOscillator(),
-			g = ctx.createGain()
-		o.type = type
-		o.frequency.setValueAtTime(frequency, at)
-		o.frequency.exponentialRampToValueAtTime(frequency * 0.6, at + length)
-		envelope(g.gain, at, gain, 0.003, length)
-		o.connect(g)
-		out(g, send)
-		o.start(at)
-		o.stop(at + length + 0.05)
+	/** A church-bell-like strike with a long ring. */
+	const bell = (
+		at,
+		f,
+		{ gain = 0.05, decay = 1.6, pan = 0, send = 0.45 } = {}
+	) =>
+		partials(
+			at,
+			f,
+			[
+				[1, 1, decay],
+				[2, 0.28, decay * 0.45],
+				[2.76, 0.12, decay * 0.22]
+			],
+			{ gain, pan, send }
+		)
+	/** A music-box tine: bright, harmonic and short. */
+	const tine = (
+		at,
+		f,
+		{ gain = 0.03, decay = 1.4, pan = 0, send = 0.5 } = {}
+	) =>
+		partials(
+			at,
+			f,
+			[
+				[1, 1, decay],
+				[3, 0.16, decay * 0.3],
+				[5.4, 0.05, decay * 0.12]
+			],
+			{ gain, pan, send }
+		)
+	/** Sleigh bells: a quick shake of tiny high pings. */
+	function jingle(at, { count = 9, spread = 0.16, gain = 0.012 } = {}) {
+		for (let i = 0; i < count; i++)
+			partials(
+				at + Math.random() * spread,
+				2600 + Math.random() * 2600,
+				[
+					[1, 1, 0.09 + Math.random() * 0.08],
+					[1.47, 0.6, 0.06]
+				],
+				{ gain, pan: Math.random() * 1.2 - 0.6, send: 0.3 }
+			)
 	}
+	/** A soft sine pad under each bar: the root low, the chord above. */
+	function pad(at, tones) {
+		const notes = [tones[0] - 24, tones[0] - 12, ...tones]
+		for (const [i, n] of notes.entries()) {
+			const o = ctx.createOscillator(),
+				g = ctx.createGain(),
+				level = i < 2 ? 0.016 : 0.008
+			o.frequency.value = midi(n)
+			g.gain.setValueAtTime(0, at)
+			g.gain.linearRampToValueAtTime(level, at + 0.9)
+			g.gain.setValueAtTime(level, at + BAR - 0.4)
+			g.gain.linearRampToValueAtTime(0, at + BAR + 0.5)
+			o.connect(g)
+			out(g, 0.4)
+			o.start(at)
+			o.stop(at + BAR + 0.6)
+		}
+	}
+	/** Chord tones in the music box's register, D5 to E6. */
+	const boxTones = tones =>
+		[0, 12, 24]
+			.flatMap(o => tones.map(n => n + o))
+			.filter(n => n >= 74 && n <= 88)
 
 	return {
 		fade(at, to, seconds) {
@@ -166,68 +157,82 @@ export function engine(ctx) {
 			master.gain.setValueAtTime(master.gain.value, at)
 			master.gain.linearRampToValueAtTime(to, at + seconds)
 		},
-		startDrone,
-		/** −1 (tough) … +1 (bright): a darker, minor bed or an open, major one. */
-		mood(at, m) {
-			if (!pad) return
-			pad.filter.frequency.setTargetAtTime(560 + 280 * m, at, 1.2)
-			pad.third.frequency.setTargetAtTime(m >= 0 ? 277.18 : 261.63, at, 0.5)
-			pad.thirdLevel.gain.setTargetAtTime(Math.abs(m) > 0.15 ? 0.3 : 0.1, at, 1)
+		/** −1 (tough) … +1 (bright): the music box plays sparser or busier. */
+		mood(_at, m) {
+			mood = m
 		},
-		/** A distant glass chime or two, high in the hall. */
-		chime(at) {
-			const count = 1 + Math.floor(Math.random() * 3)
-			let t = at
-			for (let i = 0; i < count; i++) {
-				bell(t, pitch(8 + Math.floor(Math.random() * 7)), {
-					gain: 0.02,
-					decay: 4,
-					pan: Math.random() * 1.2 - 0.6,
-					send: 0.9
+		/** One bar of the loop: pad plus a wandering music-box line on eighths. */
+		bar(at, index) {
+			chord = CHORDS[index % CHORDS.length]
+			pad(at, chord)
+			const tones = boxTones(chord),
+				density = Math.max(0.25, Math.min(0.7, 0.45 + 0.25 * mood)),
+				eighth = BAR / 8
+			for (let step = 0; step < 8; step++) {
+				if (step && Math.random() > density) continue
+				// Prefer a tone near the last one so the line moves stepwise.
+				const near = tones
+					.map(n => [Math.abs(n - previous) + Math.random() * 6, n])
+					.sort((a, b) => a[0] - b[0])
+				previous = step ? near[Math.random() < 0.7 ? 0 : 1][1] : tones.at(-1)
+				tine(at + step * eighth + (step % 2) * 0.012, midi(previous), {
+					gain: step ? 0.026 : 0.034,
+					pan: Math.random() * 0.8 - 0.4
 				})
-				t += 0.3 + Math.random() * 0.6
 			}
+			// Now and then, a little sleigh-bell shimmer on a downbeat.
+			if (index % 4 === 3 && Math.random() < 0.6)
+				jingle(at + BAR * 0.5, { count: 6, gain: 0.006 })
 		},
-		/** Air moving in the direction of the swipe. */
-		whoosh(at, direction = 1) {
-			const src = ctx.createBufferSource(),
-				band = ctx.createBiquadFilter(),
-				g = ctx.createGain(),
-				panner = ctx.createStereoPanner()
-			src.buffer = air
-			band.type = 'bandpass'
-			band.Q.value = 1.3
-			band.frequency.setValueAtTime(320, at)
-			band.frequency.exponentialRampToValueAtTime(2200, at + 0.32)
-			envelope(g.gain, at, 0.11, 0.12, 0.34)
-			panner.pan.setValueAtTime(-0.7 * direction, at)
-			panner.pan.linearRampToValueAtTime(0.7 * direction, at + 0.45)
-			src.connect(band).connect(g).connect(panner)
-			out(panner, 0.3)
-			src.start(at, Math.random() * 2)
-			src.stop(at + 0.55)
+		/** A screen change: a sleigh-bell shake and two tines heading the swipe's way. */
+		turn(at, direction = 1) {
+			jingle(at, { count: 10, gain: 0.011 })
+			const tones = boxTones(chord),
+				pair = direction > 0 ? tones.slice(-2) : tones.slice(-2).reverse()
+			pair.forEach((n, i) =>
+				tine(at + 0.05 + i * 0.09, midi(n), { gain: 0.024, decay: 1 })
+			)
 		},
-		/** A counting click, rising with progress from 0 to 1. */
+		/** A counting tink, rising with progress from 0 to 1. */
 		tick(at, progress) {
-			blip(at, 900 + 900 * progress, 0.022, 0.03)
+			tine(at, pitch(10 + Math.round(progress * 5)), {
+				gain: 0.014,
+				decay: 0.3,
+				send: 0.2
+			})
 		},
-		/** The count lands. */
+		/** The count lands: a strummed bell chord and a jingle. */
 		land(at) {
-			bell(at, pitch(10), { gain: 0.05, decay: 2.4 })
-			bell(at + 0.04, pitch(15), { gain: 0.018, decay: 1.6 })
+			;[74, 78, 81].forEach((n, i) =>
+				bell(at + i * 0.03, midi(n), {
+					gain: 0.032,
+					decay: 2.2,
+					pan: -0.3 + i * 0.3
+				})
+			)
+			jingle(at, { count: 8, gain: 0.009 })
 		},
 		click(at) {
-			blip(at, 1250, 0.035, 0.025, 'sine', 0)
+			tine(at, pitch(13), { gain: 0.02, decay: 0.25, send: 0.1 })
 		},
-		/** One rated day; an unrated or upcoming day gives a dull knock. */
+		/** One rated day; an unrated or upcoming day gives a muted tink. */
 		tap(at, value) {
-			if (value === null) blip(at, 300, 0.05, 0.06, 'sine', 0.2)
+			if (value === null)
+				tine(at, pitch(3), { gain: 0.02, decay: 0.2, send: 0.1 })
 			else bell(at, ratingPitch(value), { gain: 0.055, decay: 1.3 })
 		},
 		note(at, frequency, pan = 0) {
 			bell(at, frequency, { gain: 0.04, decay: 1.1, pan, send: 0.35 })
 		},
-		/** A rising sparkle for the brightest moments. */
+		/** A column settles: a soft tine pitched by its height (0..1). */
+		settle(at, height, pan = 0) {
+			tine(at, pitch(7 + Math.round(height * 6)), {
+				gain: 0.016,
+				decay: 0.8,
+				pan
+			})
+		},
+		/** A rising sparkle with sleigh bells for the brightest moments. */
 		shimmer(at) {
 			;[5, 7, 9, 10, 12, 14, 15].forEach((k, i) =>
 				bell(at + i * 0.055, pitch(k), {
@@ -237,18 +242,20 @@ export function engine(ctx) {
 					send: 0.7
 				})
 			)
+			jingle(at + 0.1, { count: 14, spread: 0.4, gain: 0.01 })
 		},
-		/** The closing chord: major after a bright year, minor otherwise. */
-		resolve(at, m) {
-			;[0, m >= 0 ? 4 : 3, 7, 12].forEach((s, i) =>
-				bell(at + i * 0.045, 220 * 2 ** (s / 12), {
+		/** The closing chord: D major, bells and sleigh bells. */
+		resolve(at) {
+			;[62, 66, 69, 74].forEach((n, i) =>
+				bell(at + i * 0.045, midi(n), {
 					gain: 0.035,
 					decay: 3.6,
 					pan: -0.3 + i * 0.2,
 					send: 0.7
 				})
 			)
-			bell(at, 110, { gain: 0.03, decay: 3.6 })
+			bell(at, midi(50), { gain: 0.03, decay: 3.6 })
+			jingle(at + 0.05, { count: 12, spread: 0.3, gain: 0.01 })
 		}
 	}
 }
@@ -257,23 +264,22 @@ const KEY = 'wrapped-sound'
 let ctx = null,
 	voices = null,
 	on = false,
-	chimeTimer = 0,
+	loop = 0,
+	nextBar = 0,
+	barIndex = 0,
 	lastMood = 0
 try {
 	on = localStorage.getItem(KEY) === 'on'
 } catch {
-	// Storage or haptics unavailable: carry on without.
+	// Storage unavailable: start muted.
 }
 
-function scheduleChime() {
-	clearTimeout(chimeTimer)
-	chimeTimer = setTimeout(
-		() => {
-			sound.play('chime')
-			scheduleChime()
-		},
-		9000 + Math.random() * 13000
-	)
+/** Schedules bars a little ahead of time so timers can be late without gaps. */
+function sequence() {
+	while (nextBar < ctx.currentTime + 1.2) {
+		voices.bar(nextBar, barIndex++)
+		nextBar += BAR
+	}
 }
 function start() {
 	if (!ctx) {
@@ -281,15 +287,17 @@ function start() {
 		if (!Context) return
 		ctx = new Context()
 		voices = engine(ctx)
-		voices.startDrone(ctx.currentTime)
 		voices.mood(ctx.currentTime, lastMood)
 	}
 	ctx.resume?.()
-	voices.fade(ctx.currentTime, 1, 2.5)
-	scheduleChime()
+	voices.fade(ctx.currentTime, 1, 2)
+	nextBar = Math.max(nextBar, ctx.currentTime + 0.1)
+	clearInterval(loop)
+	loop = setInterval(sequence, 300)
+	sequence()
 }
 function stop() {
-	clearTimeout(chimeTimer)
+	clearInterval(loop)
 	if (!ctx) return
 	voices.fade(ctx.currentTime, 0, 0.6)
 	setTimeout(() => on || ctx.suspend(), 700)
@@ -304,7 +312,7 @@ export const sound = {
 		try {
 			localStorage.setItem(KEY, on ? 'on' : 'off')
 		} catch {
-			// Storage or haptics unavailable: carry on without.
+			// Storage unavailable: the choice lasts until the app closes.
 		}
 		if (on) start()
 		else stop()
@@ -334,7 +342,7 @@ export const sound = {
 document.addEventListener('visibilitychange', () => {
 	if (!ctx || !on) return
 	if (document.hidden) {
-		clearTimeout(chimeTimer)
+		clearInterval(loop)
 		ctx.suspend()
 	} else start()
 })

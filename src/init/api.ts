@@ -16,7 +16,8 @@ const assets = new Map(
 		'/metrics.js': 'metrics.js',
 		'/board-entrance.js': 'board-entrance.js',
 		'/sound.js': 'sound.js',
-		'/stars.js': 'stars.js'
+		'/stars.js': 'stars.js',
+		'/snow.js': 'snow.js'
 	})
 )
 const headers = {
