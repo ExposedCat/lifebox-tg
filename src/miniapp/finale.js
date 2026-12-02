@@ -77,13 +77,13 @@ const monthName = new Intl.DateTimeFormat('en-US', {
 	timeZone: 'UTC'
 })
 const weekNames = [
-	'Mondays',
-	'Tuesdays',
-	'Wednesdays',
-	'Thursdays',
-	'Fridays',
-	'Saturdays',
-	'Sundays'
+	'Monday',
+	'Tuesday',
+	'Wednesday',
+	'Thursday',
+	'Friday',
+	'Saturday',
+	'Sunday'
 ]
 const mean = values => (values.length ? sum(values) / values.length : null)
 const wait = ms => new Promise(done => setTimeout(done, ms))
@@ -119,7 +119,7 @@ function highlights(recap) {
 		])
 	if (recap.weekly.every(v => v.length >= 4)) {
 		const best = weekdays(recap.weekly).best
-		if (best.length === 1) items.push([weekNames[best[0]], 'shine'])
+		if (best.length === 1) items.push([weekNames[best[0]], 'best day'])
 	}
 	return items
 }
@@ -184,7 +184,7 @@ export function finaleScreen(recap) {
 				).join('')}</div>
 			</div>
 			<div class="facts">${highlights(recap)
-				.map(([value, label]) => `<span><b>${value}</b> ${label}</span>`)
+				.map(([value, label]) => `<span><b>${value}</b>${label}</span>`)
 				.join('')}</div>
 			<div class="strip" role="img" aria-label="Average rating by month">${strip}</div>
 		</div>

@@ -133,7 +133,7 @@ function drawStrip(box) {
 		width = box.clientWidth,
 		height = box.clientHeight
 	if (!width || !height) return
-	const gutter = 48,
+	const gutter = 14,
 		top = 8,
 		bottom = 26,
 		inner = width - 2 * gutter - 12,
@@ -166,9 +166,8 @@ function drawStrip(box) {
 				`<line x1="${x(v)}" x2="${x(v)}" y1="${top}" y2="${height - bottom}" stroke="${v === 0 ? '#3e3e3f' : '#1b1b1c'}"/><text class="value" x="${x(v)}" y="${height - 6}">${signed(v)}</text>`
 		)
 		.join('')
-	// First date on the left, last date on the right, so the gutters balance.
-	const dates = `<text class="date" x="0" y="${y(0) + 4}">${formatDay(left)}</text><text class="date end" x="${width}" y="${y(points.length - 1) + 4}">${formatDay(left + points.length - 1)}</text>`
-	box.innerHTML = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${grid}${dates}<g class="trace">${lines.join('')}</g>${dots.join('')}</svg>`
+	// The dates are in the subtitle above; each dot still names its day on hover.
+	box.innerHTML = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${grid}<g class="trace">${lines.join('')}</g>${dots.join('')}</svg>`
 }
 const drawStrips = () => document.querySelectorAll('.vstrip').forEach(drawStrip)
 /** Milliseconds between dots as a streak draws in: slower for short runs. */

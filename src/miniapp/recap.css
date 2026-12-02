@@ -13,6 +13,7 @@
 }
 body {
 	margin: 0;
+	font-size: 1.1rem;
 	overflow: hidden;
 }
 button,
@@ -71,7 +72,7 @@ a:focus-visible {
 	padding-top: clamp(12px, 3vh, 28px);
 }
 .mast time {
-	font-size: clamp(24px, 4vw, 32px);
+	font-size: clamp(1.6rem, 4vw, 2.15rem);
 	font-weight: 490;
 	letter-spacing: -.06em;
 	color: #dbdfdb;
@@ -130,7 +131,7 @@ a:focus-visible {
 	border: 1px solid var(--line);
 	border-radius: 999px;
 	background: #0d0d0e;
-	font-size: 13px;
+	font-size: 1.1rem;
 	white-space: nowrap;
 	pointer-events: none;
 	animation: tip 1.6s ease both;
@@ -175,7 +176,7 @@ p {
 	margin: 0;
 }
 h1 {
-	font-size: clamp(32px, 9vw, 50px);
+	font-size: clamp(2.15rem, 9vw, 3.35rem);
 	font-weight: 560;
 	line-height: 1.04;
 	letter-spacing: -.045em;
@@ -189,7 +190,7 @@ h1 {
 	gap: 0 8px;
 }
 .big {
-	font-size: clamp(64px, 19vw, 96px);
+	font-size: clamp(4.25rem, 19vw, 6.4rem);
 	font-weight: 580;
 	letter-spacing: -.07em;
 	line-height: 0.95;
@@ -202,7 +203,7 @@ h1 {
 	margin-right: -.04em;
 }
 .unit {
-	font-size: clamp(17px, 4.6vw, 24px);
+	font-size: clamp(1.15rem, 4.6vw, 1.6rem);
 	letter-spacing: -.035em;
 	color: #cfd3cf;
 }
@@ -210,7 +211,7 @@ h1 {
 	margin-top: 12px;
 	color: var(--muted);
 	max-width: 40ch;
-	font-size: 15px;
+	font-size: 1.1rem;
 	animation: rise-in .55s .06s cubic-bezier(0.2, 0.75, 0.2, 1) both;
 }
 .sub strong {
@@ -251,7 +252,7 @@ h1 {
 .month > span {
 	display: block;
 	margin-bottom: 5px;
-	font-size: 11px;
+	font-size: 1.1rem;
 	letter-spacing: .04em;
 	text-transform: uppercase;
 	color: var(--muted);
@@ -312,23 +313,23 @@ h1 {
 .legend {
 	display: flex;
 	align-items: center;
-	gap: 5px 11px;
+	gap: .3em .75em;
 	justify-content: center;
 	flex-wrap: wrap;
 	margin-top: 14px;
-	font-size: 11px;
+	font-size: 1.1rem;
 	color: var(--muted);
 }
 .legend span {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: .3em;
 }
 .sw {
 	display: inline-block;
-	width: 8px;
-	height: 8px;
-	border-radius: 2px;
+	width: .6em;
+	height: .6em;
+	border-radius: .15em;
 	background: var(--c);
 }
 .seg {
@@ -341,7 +342,7 @@ h1 {
 .seg button {
 	padding: 14px 0 12px;
 	color: #929292;
-	font-size: 16px;
+	font-size: 1.1rem;
 	transition: color .26s;
 }
 .seg button[aria-pressed="true"] {
@@ -371,13 +372,10 @@ h1 {
 }
 .vstrip text {
 	fill: var(--muted);
-	font: 11px system-ui;
+	font: 1.1rem system-ui;
 }
 .vstrip .value {
 	text-anchor: middle;
-}
-.vstrip .end {
-	text-anchor: end;
 }
 .vstrip .trace {
 	animation: fade-in .7s .15s ease both;
@@ -413,7 +411,7 @@ h1 {
 		cubic-bezier(0.2, 0.75, 0.2, 1) both;
 }
 .col .top {
-	font-size: 13px;
+	font-size: 1.1rem;
 	color: var(--muted);
 	white-space: nowrap;
 }
@@ -454,13 +452,13 @@ h1 {
 	background: var(--c);
 }
 .col .label {
-	font-size: 13px;
+	font-size: 1.1rem;
 	color: #c3c5c1;
 	white-space: nowrap;
 }
 .col small {
 	margin-top: -4px;
-	font-size: 11px;
+	font-size: 1.1rem;
 	color: var(--muted);
 	white-space: nowrap;
 }
@@ -469,7 +467,7 @@ h1 {
 }
 .thin .col .top,
 .thin .col .label {
-	font-size: 11px;
+	font-size: 1.1rem;
 }
 
 /* Summary figures under a chart. */
@@ -489,20 +487,20 @@ h1 {
 	border-left: 1px solid var(--line);
 }
 .stats dt {
-	font-size: 11px;
+	font-size: 1.1rem;
 	letter-spacing: .04em;
 	text-transform: uppercase;
 	color: var(--muted);
 }
 .stats dd {
 	margin: 2px 0 0;
-	font-size: 22px;
+	font-size: 1.5rem;
 	font-weight: 550;
 	letter-spacing: -.03em;
 }
 .micro {
 	color: var(--muted);
-	font-size: 12px;
+	font-size: 1.1rem;
 }
 .singleday {
 	display: flex;
@@ -512,7 +510,7 @@ h1 {
 	border-block: 1px solid var(--line);
 }
 .singleday b {
-	font-size: 28px;
+	font-size: 1.9rem;
 	color: var(--c);
 }
 .action {
@@ -594,7 +592,7 @@ h1 {
 		min-height: 150px;
 	}
 	.stats dd {
-		font-size: 19px;
+		font-size: 1.3rem;
 	}
 }
 @media (max-height: 600px) {
@@ -771,7 +769,7 @@ h1 {
 	left: 0;
 	right: 0;
 	top: calc(50% + clamp(104px, 15vh, 140px));
-	font-size: 15px;
+	font-size: 1.1rem;
 	color: #cfd3cf;
 	opacity: 0;
 	transition: opacity .5s ease;
@@ -908,7 +906,7 @@ h1 {
 	margin-bottom: 8px;
 	padding: 4px 11px 4px 9px;
 	border-radius: 999px;
-	font-size: 11px;
+	font-size: 1.1rem;
 	font-weight: 600;
 	letter-spacing: .14em;
 	text-transform: uppercase;
@@ -930,7 +928,7 @@ h1 {
 }
 .finale .name {
 	animation: none;
-	font-size: clamp(32px, 9vw, 44px);
+	font-size: clamp(2.15rem, 9vw, 2.95rem);
 	font-weight: 600;
 	line-height: 1.05;
 	padding-right: .06em;
@@ -941,7 +939,7 @@ h1 {
 }
 .finale .line {
 	margin-top: 8px;
-	font-size: 16px;
+	font-size: 1.1rem;
 	color: #e7e8e4;
 	text-wrap: balance;
 }
@@ -984,7 +982,7 @@ h1 {
 	inset: 0;
 	display: grid;
 	place-content: center;
-	font-size: 32px;
+	font-size: 2.15rem;
 	font-weight: 600;
 	letter-spacing: -.05em;
 }
@@ -996,7 +994,7 @@ h1 {
 	display: grid;
 	grid-template-columns: 1fr auto;
 	gap: 3px 8px;
-	font-size: 12px;
+	font-size: 1.1rem;
 	color: #cfd3cf;
 }
 .finale .parts span:last-of-type {
@@ -1029,15 +1027,18 @@ h1 {
 }
 .finale .facts {
 	display: grid;
-	grid-template-columns: repeat(2, auto);
-	justify-content: center;
-	gap: 7px;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 6px;
+	width: 100%;
+	max-width: 340px;
 	margin-top: clamp(14px, 2.4vh, 22px);
 }
 .finale .facts span {
-	padding: 5px 12px;
-	border-radius: 999px;
-	font-size: 12.5px;
+	display: grid;
+	padding: 7px 4px 8px;
+	border-radius: 14px;
+	line-height: 1.2;
+	font-size: 1.1rem;
 	color: #e9ebe6;
 	white-space: nowrap;
 	background: linear-gradient(
@@ -1046,21 +1047,16 @@ h1 {
 		color-mix(in oklab, var(--c3) 11%, #0c0c0d)
 	);
 }
-/* An odd last highlight sits centred on its own row. */
-.finale .facts span:last-child:nth-child(odd) {
-	grid-column: 1 / -1;
-	justify-self: center;
-}
 @media (max-height: 700px) {
 	.finale .sigil {
-		width: clamp(96px, 15vh, 120px);
+		width: clamp(84px, 13vh, 112px);
 	}
 	.finale .name {
-		font-size: 30px;
+		font-size: 2rem;
 	}
 	.finale .line {
 		margin-top: 4px;
-		font-size: 15px;
+		font-size: 1.1rem;
 	}
 	.finale .score,
 	.finale .facts,
@@ -1068,16 +1064,17 @@ h1 {
 		margin-top: 10px;
 	}
 	.finale .parts {
-		gap: 5px;
+		gap: 2px;
 	}
 	.finale .facts {
 		gap: 5px;
 	}
 	.finale .facts span {
-		padding: 4px 10px;
+		padding: 5px 4px 6px;
 	}
 }
 .finale .facts b {
+	font-size: 1.15rem;
 	font-weight: 600;
 	color: var(--c1);
 }
@@ -1125,6 +1122,13 @@ h1 {
 .finale.fast .strip i {
 	transition-delay: calc(var(--k) * 30ms + .4s);
 }
+/* On the shortest screens the month strip gives way; the ring around the rune
+   still shows the months. */
+@media (max-height: 620px) {
+	.finale .strip {
+		display: none;
+	}
+}
 
 .board-pile,
 .board-message {
@@ -1156,7 +1160,7 @@ h1 {
 }
 .board-message p {
 	max-width: 23ch;
-	font-size: clamp(26px, 5.8vw, 40px);
+	font-size: clamp(1.75rem, 5.8vw, 2.65rem);
 	font-weight: 520;
 	line-height: 1.13;
 	letter-spacing: -.043em;
