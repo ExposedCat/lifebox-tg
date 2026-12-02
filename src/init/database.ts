@@ -150,6 +150,15 @@ async function migrateSchema(database: Database) {
 		.addColumn('date', 'integer', column => column.notNull())
 		.execute()
 
+	// The viewer's own photo link, remembered when they open Wrapped so their
+	// Mood Mates can show it.
+	await database.schema
+		.createTable('wrapped_profiles')
+		.ifNotExists()
+		.addColumn('user_id', 'integer', column => column.primaryKey())
+		.addColumn('photo_url', 'text')
+		.execute()
+
 	await database.schema
 		.createIndex('polls_date_idx')
 		.ifNotExists()

@@ -619,6 +619,98 @@ h1 {
 	}
 }
 
+/* Mood Mate */
+.mates {
+	display: flex;
+	justify-content: center;
+	margin: clamp(18px, 3vh, 30px) 0 10px;
+}
+.mates .avatar {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: clamp(76px, 11vh, 100px);
+	aspect-ratio: 1;
+	border-radius: 50%;
+	background-size: cover;
+	background-position: center;
+	box-shadow: 0 0 0 3px #000;
+	font-size: 2.4rem;
+	font-weight: 650;
+	color: #06140f;
+	animation: pop .5s .15s cubic-bezier(0.2, 0.75, 0.2, 1) both;
+}
+.mates .me {
+	z-index: 1;
+	background-image: linear-gradient(135deg, #b6ecd8, #50c6b0);
+}
+.mates .mate {
+	margin-left: -16px;
+	background-image: linear-gradient(135deg, #c9b8f0, #7a8cff);
+	animation-delay: .3s;
+}
+.mate-names {
+	text-align: center;
+	font-size: 1.5rem;
+	font-weight: 600;
+	letter-spacing: -.02em;
+	animation: rise-in .55s .35s cubic-bezier(0.2, 0.75, 0.2, 1) both;
+}
+.mate-names span {
+	margin: 0 .25em;
+	color: var(--muted);
+	font-weight: 400;
+}
+.mate-mix {
+	display: grid;
+	grid-template-columns: auto 1fr auto;
+	gap: 10px 12px;
+	align-items: center;
+	margin-top: clamp(14px, 2.4vh, 22px);
+	font-size: 1.1rem;
+	animation: rise-in .55s .45s cubic-bezier(0.2, 0.75, 0.2, 1) both;
+}
+.mate-mix span {
+	max-width: 8em;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--muted);
+}
+.mate-mix b {
+	font-weight: 600;
+}
+.mix-bar {
+	display: flex;
+	gap: 2px;
+	height: 20px;
+}
+.mix-bar i {
+	border-radius: 4px;
+	background: var(--c);
+}
+.mate-months {
+	display: block;
+	width: 100%;
+	height: clamp(96px, 15vh, 150px);
+	margin-top: clamp(12px, 2vh, 20px);
+	overflow: visible;
+	animation: fade-in .7s .55s ease both;
+}
+.mate-months text {
+	fill: var(--muted);
+	font-size: 1.1rem;
+}
+/* Short screens keep the people and numbers; the month lines give way. */
+@media (max-height: 700px) {
+	.mate-months {
+		display: none;
+	}
+	.mates .avatar {
+		width: 72px;
+	}
+}
+
 /* Finale: the year's score and rune */
 @property --c1 {
 	syntax: "<color>";
@@ -779,7 +871,7 @@ h1 {
 	position: relative;
 	z-index: 1;
 	flex: none;
-	width: clamp(112px, 18vh, 164px);
+	width: clamp(100px, 15vh, 156px);
 	aspect-ratio: 1;
 	overflow: visible;
 	transition: transform 1.6s cubic-bezier(0.6, 0, 0.25, 1);
@@ -899,11 +991,14 @@ h1 {
 .finale .result > :nth-child(6) {
 	--n: 5;
 }
+/* The rare badge sits on the bottom of the rune's ring, like a seal. */
 .finale .rare {
+	position: relative;
+	z-index: 2;
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	margin-bottom: 8px;
+	margin: calc(-1 * clamp(14px, 2.6vh, 22px)) 0 6px;
 	padding: 4px 11px 4px 9px;
 	border-radius: 999px;
 	font-size: 1.1rem;
@@ -913,8 +1008,8 @@ h1 {
 	color: var(--c1);
 	background: linear-gradient(
 		100deg,
-		color-mix(in oklab, var(--c1) 24%, transparent),
-		color-mix(in oklab, var(--c3) 14%, transparent)
+		color-mix(in oklab, var(--c1) 24%, #0c0c0d),
+		color-mix(in oklab, var(--c3) 14%, #0c0c0d)
 	);
 	box-shadow: 0 0 22px -8px var(--c1);
 }
@@ -949,7 +1044,6 @@ h1 {
 	gap: 16px;
 	align-items: center;
 	width: 100%;
-	max-width: 330px;
 	margin-top: clamp(14px, 2.6vh, 24px);
 	text-align: left;
 }
@@ -988,13 +1082,14 @@ h1 {
 }
 .finale .parts {
 	display: grid;
-	gap: 8px;
+	gap: 4px;
 }
 .finale .parts div {
 	display: grid;
 	grid-template-columns: 1fr auto;
 	gap: 3px 8px;
 	font-size: 1.1rem;
+	line-height: 1.25;
 	color: #cfd3cf;
 }
 .finale .parts span:last-of-type {
@@ -1030,7 +1125,6 @@ h1 {
 	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: 6px;
 	width: 100%;
-	max-width: 340px;
 	margin-top: clamp(14px, 2.4vh, 22px);
 }
 .finale .facts span {
@@ -1066,6 +1160,9 @@ h1 {
 	.finale .parts {
 		gap: 2px;
 	}
+	.finale .parts div {
+		line-height: 1.15;
+	}
 	.finale .facts {
 		gap: 5px;
 	}
@@ -1084,7 +1181,6 @@ h1 {
 	grid-template-columns: repeat(12, 1fr);
 	gap: 6px;
 	width: 100%;
-	max-width: 320px;
 	height: 52px;
 	margin-top: clamp(14px, 2.4vh, 22px);
 	background: linear-gradient(#ffffff1f, #ffffff1f) center / 100% 1px no-repeat;
@@ -1121,6 +1217,22 @@ h1 {
 }
 .finale.fast .strip i {
 	transition-delay: calc(var(--k) * 30ms + .4s);
+}
+/* Wide windows: the score and the highlights share a row. */
+@media (min-aspect-ratio: 5 / 4) {
+	.finale .result {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		column-gap: 28px;
+		align-items: center;
+		justify-items: center;
+	}
+	.finale .result > .rare,
+	.finale .name,
+	.finale .line,
+	.finale .strip {
+		grid-column: 1 / -1;
+	}
 }
 /* On the shortest screens the month strip gives way; the ring around the rune
    still shows the months. */

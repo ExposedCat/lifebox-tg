@@ -82,7 +82,8 @@ const titles = {
 	weekWorst: 'Toughest weekday',
 	month: 'Months',
 	year: 'Year over year',
-	rune: 'Your rune'
+	rune: 'Your type',
+	mate: 'Mood Mate'
 }
 
 let recap,
@@ -436,6 +437,111 @@ function yearScreen() {
 	)
 }
 
+const escapeHtml = text =>
+	String(text).replace(
+		/[&<>"']/g,
+		c =>
+			({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+				c
+			]
+	)
+const initial = name =>
+	escapeHtml([...String(name).trim()][0]?.toUpperCase() ?? '?')
+const mixBar = counts =>
+	`<div class="mix-bar">${counts
+		.map((n, i) => (n ? `<i style="flex:${n};--c:${palette[i]}"></i>` : ''))
+		.join('')}</div>`
+
+/** Two monthly-average lines, yours and your mate's, around the zero line. */
+function mateMonths(mine, theirs) {
+	const w = 340,
+		h = 124,
+		bottom = 24,
+		lo = Math.min(-0.6, ...[...mine, ...theirs].filter(v => v !== null)) - 0.1,
+		hi = Math.max(0.6, ...[...mine, ...theirs].filter(v => v !== null)) + 0.1,
+		x = i => 8 + (i / 11) * (w - 16),
+		y = v => 6 + (1 - (v - lo) / (hi - lo)) * (h - bottom - 6)
+	const line = (values, color) => {
+		let d = '',
+			pen = false
+		values.forEach((v, i) => {
+			if (v === null) {
+				pen = false
+				return
+			}
+			d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`
+			pen = true
+		})
+		return `<path d="${d}" fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${values
+			.map((v, i) =>
+				v === null
+					? ''
+					: `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${color}" stroke="#000" stroke-width="2"/>`
+			)
+			.join('')}`
+	}
+	return `<svg class="mate-months" viewBox="0 0 ${w} ${h}" role="img" aria-label="Average rating by month">
+		<line x1="0" x2="${w}" y1="${y(0)}" y2="${y(0)}" stroke="#3e3e3f"/>
+		${months.map((m, i) => `<text x="${x(i)}" y="${h - 4}" text-anchor="middle">${m[0]}</text>`).join('')}
+		${line(theirs, '#9b8cff')}${line(mine, '#50c6b0')}
+	</svg>`
+}
+
+/** Mood Mate: the regular whose year looked most like yours. */
+function mateScreen() {
+	const mate = recap.mate,
+		name = escapeHtml(mate.name),
+		mine = recap.monthly.map(v => (v.length ? sum(v) / v.length : null)),
+		myAverage = sum(recap.values) / recap.values.length
+	return `${heading('Mood Mate', 'Whose year felt most like yours')}
+		<div class="mates">
+			<span class="avatar me" data-me>${initial(window.Telegram?.WebApp?.initDataUnsafe?.user?.first_name ?? 'You')}</span>
+			<span class="avatar mate" data-mate>${initial(mate.name)}</span>
+		</div>
+		<p class="mate-names">You <span>&amp;</span> ${name}</p>
+		${stats([
+			['Days together', mate.shared],
+			['Same rating', mate.same],
+			['Rough together', mate.bothBad]
+		])}
+		<div class="mate-mix">
+			<span>You</span>${mixBar(recap.counts)}<b>${signed(Number(myAverage.toFixed(2)))}</b>
+			<span>${name}</span>${mixBar(mate.mix)}<b>${signed(mate.average)}</b>
+		</div>
+		${mateMonths(mine, mate.monthly)}`
+}
+
+let matePhoto = null
+/** Real photos where Telegram allows it; initials stay otherwise. */
+async function paintMate(root) {
+	const app = window.Telegram?.WebApp
+	const own = app?.initDataUnsafe?.user?.photo_url
+	const me = root.querySelector('[data-me]')
+	if (
+		me &&
+		typeof own === 'string' &&
+		own.startsWith('https://t.me/i/userpic/')
+	) {
+		const image = new Image()
+		image.onload = () => {
+			me.style.backgroundImage = `url("${own}")`
+			me.textContent = ''
+		}
+		image.src = own
+	}
+	if (matePhoto === null && app?.initData)
+		matePhoto = fetch('/api/mate-photo', { method: 'POST', body: app.initData })
+			.then(response => (response.ok ? response.blob() : null))
+			.then(blob => (blob ? URL.createObjectURL(blob) : ''))
+			.catch(() => '')
+	const url = await matePhoto
+	const avatar = root.querySelector('[data-mate]')
+	if (url && avatar) {
+		avatar.style.backgroundImage = `url("${url}")`
+		avatar.textContent = ''
+	}
+}
+
 function screen(key) {
 	if (key.startsWith('stretch') || key === 'bright') return stretchScreen(key)
 	if (key.startsWith('after')) return afterScreen(Number(key.at(-1)))
@@ -445,7 +551,8 @@ function screen(key) {
 		mix: ratingScreen,
 		month: monthScreen,
 		year: yearScreen,
-		rune: () => finaleScreen(recap)
+		rune: () => finaleScreen(recap),
+		mate: mateScreen
 	}[key]()
 }
 
@@ -681,6 +788,7 @@ function refresh(direction = 0) {
 		key === 'bright' ||
 		(key === 'year' &&
 			el.querySelector('.sub')?.textContent.includes('brightest year'))
+	if (key === 'mate') paintMate(el)
 	if (key === 'rune') {
 		// The full reveal plays once; later visits open straight onto the result.
 		playFinale(el, recap, {

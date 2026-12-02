@@ -97,3 +97,16 @@ test('rare runes win over the mood and swings grid', () => {
 	expect(rune(Array(30).fill(0))).toBe('keel')
 	expect(rune(Array(150).fill(1))).toBe('chron')
 })
+
+test('a Mood Mate adds the last screen, after the type', () => {
+	const mate = { name: 'Mate', shared: 3 }
+	expect(
+		buildRecap({ year: 2024, days: Array(20).fill(1), mate }).keys.slice(-2)
+	).toEqual(['rune', 'mate'])
+	expect(buildRecap({ year: 2024, days: [1, 0], mate }).keys.at(-1)).toBe(
+		'mate'
+	)
+	expect(buildRecap({ year: 2024, days: Array(20).fill(1) }).keys.at(-1)).toBe(
+		'rune'
+	)
+})

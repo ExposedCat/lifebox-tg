@@ -1,10 +1,12 @@
 import { join } from 'node:path'
+import { getMoodMate, rememberPhoto } from '../services/statistics/mood-mate.ts'
 import {
 	getUserRecap,
 	getsBoardEntrance,
 	wrappedYear
 } from '../services/statistics/recap.ts'
-import { verifiedUser } from '../services/telegram/miniapp-auth.ts'
+import { userAvatar } from '../services/telegram/avatar.ts'
+import { verifiedProfile } from '../services/telegram/miniapp-auth.ts'
 import type { Database } from '../types/index.ts'
 
 const assets = new Map(
@@ -40,22 +42,49 @@ export function startApi(database: Database, port: number, token: string) {
 					headers: { ...headers, 'Content-Type': file.type }
 				})
 			}
-			if (path !== '/api/recap')
+			if (!['/api/recap', '/api/mate-photo'].includes(path))
 				return new Response(null, { status: 404, headers })
 			if (request.method !== 'POST')
 				return new Response(null, {
 					status: 405,
 					headers: { ...headers, Allow: 'POST' }
 				})
-			const userId = verifiedUser(await request.text(), token)
-			if (!userId) return new Response(null, { status: 401, headers })
+			const profile = verifiedProfile(await request.text(), token)
+			if (!profile) return new Response(null, { status: 401, headers })
+			const userId = profile.id
+			const now = new Date()
 			try {
-				const now = new Date()
-				const [recap, boardEntrance] = await Promise.all([
-					getUserRecap(database, userId, wrappedYear(now), now),
-					getsBoardEntrance(database, userId)
+				if (path === '/api/mate-photo') {
+					const mate = await getMoodMate(
+						database,
+						userId,
+						wrappedYear(now),
+						now
+					)
+					const avatar =
+						mate && (await userAvatar(database, token, mate.userId))
+					if (!avatar) return new Response(null, { status: 404, headers })
+					return new Response(avatar.body, {
+						headers: { ...headers, 'Content-Type': avatar.type }
+					})
+				}
+				const year = wrappedYear(now)
+				const [recap, boardEntrance, mate] = await Promise.all([
+					getUserRecap(database, userId, year, now),
+					getsBoardEntrance(database, userId),
+					getMoodMate(database, userId, year, now),
+					rememberPhoto(database, userId, profile.photoUrl)
 				])
-				return Response.json({ ...recap, boardEntrance }, { headers })
+				// The mate's id stays on the server; the photo comes from /api/mate-photo.
+				const { userId: _, ...shownMate } = mate ?? { userId: 0 }
+				return Response.json(
+					{
+						...recap,
+						boardEntrance,
+						mate: mate ? shownMate : null
+					},
+					{ headers }
+				)
 			} catch {
 				console.error('Failed to load Wrapped from the database')
 				return new Response(null, { status: 503, headers })

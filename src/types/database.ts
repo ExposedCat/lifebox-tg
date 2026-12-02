@@ -56,6 +56,10 @@ type DatabaseSchema = {
 		message_id: number | null
 		date: number
 	}
+	wrapped_profiles: {
+		user_id: number
+		photo_url: string | null
+	}
 }
 
 enum ValueState {

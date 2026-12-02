@@ -63,7 +63,7 @@ export function runs(days, keep) {
 /** Longest first; equal lengths keep calendar order. */
 const byLength = (a, b) => length(b) - length(a) || a[0] - b[0]
 
-export function buildRecap({ year, days, history = [] }) {
+export function buildRecap({ year, days, history = [], mate = null }) {
 	const monthly = Array.from({ length: 12 }, () => [])
 	const weekly = Array.from({ length: 7 }, () => [])
 	const next = [[], [], []]
@@ -116,6 +116,7 @@ export function buildRecap({ year, days, history = [] }) {
 	const rune =
 		values.length >= RUNE_MIN_DAYS ? readRune(year, days, next[0]) : null
 	if (rune) keys.push('rune')
+	if (mate && values.length) keys.push('mate')
 	return {
 		year,
 		days,
@@ -129,7 +130,8 @@ export function buildRecap({ year, days, history = [] }) {
 		bright,
 		keys,
 		history,
-		rune
+		rune,
+		mate
 	}
 }
 

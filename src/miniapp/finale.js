@@ -170,7 +170,7 @@ export function finaleScreen(recap) {
 		${sigil()}
 		<p class="status" aria-hidden="true"></p>
 		<div class="result">
-			${rune.rare ? '<span class="rare">Rare rune</span>' : ''}
+			${rune.rare ? '<span class="rare">Rare type</span>' : ''}
 			<h1 class="name">${rune.name}</h1>
 			<p class="line">${rune.line}</p>
 			<div class="score">
@@ -424,7 +424,7 @@ export function playFinale(root, recap, { instant, haptic, snow, opened }) {
 		}
 		svg.classList.add('ticked')
 		// Other runes flash through too fast to read, then dissolve to nothing.
-		say('Looking for your rune')
+		say('Finding your type')
 		const others = Object.values(RUNES).filter(o => o !== rune),
 			total = 2800,
 			dissolveFrom = 1300,
