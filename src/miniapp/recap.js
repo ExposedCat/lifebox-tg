@@ -1,5 +1,7 @@
 import { startAurora } from './aurora.js'
 import { buildRecap, distribution, sum, weekdays } from './metrics.js'
+import { averagePitch, ratingPitch, sound } from './sound.js'
+import { startStars } from './stars.js'
 
 const $ = q => document.querySelector(q)
 const palette = ['#da84aa', '#edaa8c', '#909bb6', '#d3eca0', '#50c6b0'],
@@ -145,7 +147,8 @@ function drawStrip(box) {
 		step = (height - top - bottom) / Math.max(1, points.length - 1),
 		x = v => gutter + 6 + ((2 - v) * inner) / 4,
 		y = j => top + j * step,
-		r = Math.max(1.8, Math.min(4, step / 2.6))
+		r = Math.max(1.8, Math.min(4, step / 2.6)),
+		pace = dotPace(points.length)
 	const lines = [],
 		dots = []
 	let segment = []
@@ -160,7 +163,7 @@ function drawStrip(box) {
 		if (v === null) return finish()
 		segment.push(`${x(v)},${y(j)}`)
 		dots.push(
-			`<circle cx="${x(v)}" cy="${y(j)}" r="${r}" fill="${labelColor(v)}" style="--i:${Math.min(j, 60)}"><title>${formatDay(left + j)} · ${signed(v)}</title></circle>`
+			`<circle cx="${x(v)}" cy="${y(j)}" r="${r}" fill="${labelColor(v)}" style="--t:${120 + j * pace}ms"><title>${formatDay(left + j)} · ${signed(v)}</title></circle>`
 		)
 	})
 	finish()
@@ -175,6 +178,21 @@ function drawStrip(box) {
 	box.innerHTML = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${grid}${dates}<g class="trace">${lines.join('')}</g>${dots.join('')}</svg>`
 }
 const drawStrips = () => document.querySelectorAll('.vstrip').forEach(drawStrip)
+/** Milliseconds between dots as a streak draws in: slower for short runs. */
+const dotPace = n => Math.min(70, 1500 / n)
+
+/** The streak as a melody, one note per dot (thinned so notes stay 45 ms apart). */
+function playStrip(box) {
+	const left = Number(box.dataset.from),
+		points = recap.days.slice(left, Number(box.dataset.to) + 1),
+		pace = dotPace(points.length),
+		every = Math.ceil(45 / pace)
+	points.forEach((v, j) => {
+		if (v === null || j % every) return
+		sound.play('note', (120 + j * pace) / 1000, ratingPitch(v), v / -4)
+	})
+	return (120 + points.length * pace) / 1000
+}
 
 function monthGrid() {
 	const marked = new Set()
@@ -204,7 +222,7 @@ function monthGrid() {
 							: v === null
 								? 'Unrated'
 								: signed(v)
-				cells += `<i class="${kind}${marked.has(i) ? ' run' : ''}" style="--c:${labelColor(v)}" title="${formatDay(i)} · ${status}"></i>`
+				cells += `<i class="${kind}${marked.has(i) ? ' run' : ''}" style="--c:${labelColor(v)}" data-v="${v ?? ''}" title="${formatDay(i)} · ${status}"></i>`
 			}
 			const on = biggest && offset <= biggest[1] && offset + len > biggest[0]
 			return `<div class="month${on ? ' on' : ''}" style="--m:${m}"><span>${name}</span><div class="grid">${cells}</div></div>`
@@ -447,13 +465,144 @@ function countUp(root) {
 		const target = Number(el.dataset.count),
 			start = performance.now()
 		if (!(target > 1)) continue
+		let ticked = 0
 		const step = now => {
-			const t = Math.min(1, (now - start) / 900)
-			el.textContent = String(Math.round(target * (1 - (1 - t) ** 3)))
-			if (t < 1 && el.isConnected) requestAnimationFrame(step)
+			if (!el.isConnected) return
+			const t = Math.min(1, (now - start) / 900),
+				shown = String(Math.round(target * (1 - (1 - t) ** 3)))
+			if (shown !== el.textContent && now - ticked > 55) {
+				ticked = now
+				sound.play('tick', 0, t)
+			}
+			el.textContent = shown
+			if (t < 1) return requestAnimationFrame(step)
+			sound.play('land')
+			haptic('impact', 'light')
+			el.animate(
+				[
+					{ filter: 'drop-shadow(0 0 0 #7fe3c000)' },
+					{ filter: 'drop-shadow(0 0 18px #7fe3c0aa)' },
+					{ filter: 'drop-shadow(0 0 0 #7fe3c000)' }
+				],
+				{ duration: 900, easing: 'ease-out' }
+			)
 		}
 		requestAnimationFrame(step)
 	}
+}
+
+/** Telegram haptics: selection, impact (light/medium) or notification (success). */
+function haptic(kind, style) {
+	const app = window.Telegram?.WebApp
+	if (!app?.isVersionAtLeast?.('6.1')) return
+	const feedback = app.HapticFeedback
+	try {
+		if (kind === 'impact') feedback.impactOccurred(style)
+		else if (kind === 'notify') feedback.notificationOccurred(style)
+		else feedback.selectionChanged()
+	} catch {
+		// Storage or haptics unavailable: carry on without.
+	}
+}
+
+const mean = values => (values.length ? sum(values) / values.length : 0)
+const clamp = x => Math.max(-1, Math.min(1, x))
+/** How bright a screen feels, from −1 (tough) to +1 (bright). */
+function moodOf(key) {
+	if (key === 'bright' || key === 'weekBest') return 1
+	if (key === 'weekWorst') return -1
+	if (key === 'weekUsual') return 0
+	if (key.startsWith('stretch')) {
+		const [a, b] = recap.stretches[key.at(-1)]
+		return clamp(mean(recap.days.slice(a, b + 1)))
+	}
+	if (key.startsWith('after')) return clamp(mean(recap.next[key.at(-1)]))
+	if (key === 'month')
+		return clamp(Math.max(...recap.monthly.filter(v => v.length).map(mean)))
+	if (key === 'year') {
+		const last = recap.history.at(-1),
+			share = percent(recap.counts[3] + recap.counts[4], recap.values.length)
+		return clamp((share - percent(last.positive, last.total)) / 10)
+	}
+	return clamp(mean(recap.values))
+}
+
+/**
+ * The aurora's colour follows the mood: green when bright, through blue to
+ * violet when neutral, and a dim crimson when tough.
+ */
+const aurora = { hue: 0, glow: 1 }
+const auroraFilter = (glow = aurora.glow) =>
+	`hue-rotate(${aurora.hue}deg) brightness(${glow})`
+function setMood(m) {
+	aurora.hue = m >= 0 ? 110 * (1 - m) ** 2 : 110 + 80 * -m
+	aurora.glow = m < 0 ? 1 + 0.25 * m : 1
+	$('.aurora').style.filter = auroraFilter()
+	sound.mood(m)
+}
+/** The aurora flares up and settles; bright moments add a sparkle and a success buzz. */
+function flare(delay = 0, sparkle = true) {
+	setTimeout(() => {
+		if (sparkle) {
+			sound.play('shimmer')
+			haptic('notify', 'success')
+		}
+		if (motion.matches) return
+		$('.aurora').animate(
+			[
+				{ filter: auroraFilter() },
+				{ filter: auroraFilter(aurora.glow * 1.9), offset: 0.25 },
+				{ filter: auroraFilter() }
+			],
+			{ duration: 2200, easing: 'ease-out' }
+		)
+	}, delay * 1000)
+}
+
+/** Each month's note follows its average, so the calendar plays the year. */
+function playYear() {
+	recap.monthly.forEach((values, m) => {
+		if (values.length)
+			sound.play(
+				'note',
+				0.06 + m * 0.06,
+				averagePitch(mean(values)),
+				-0.6 + m * 0.11
+			)
+	})
+}
+
+/** Ripple, note and a small label for a tapped calendar day. */
+function tapDay(cell) {
+	const value = cell.dataset.v === '' ? null : Number(cell.dataset.v)
+	sound.play('tap', 0, value)
+	haptic('impact', 'light')
+	if (!motion.matches) {
+		const color = getComputedStyle(cell).backgroundColor
+		cell.animate(
+			[
+				{ transform: 'scale(1)', boxShadow: `0 0 0 0 ${color}` },
+				{
+					transform: 'scale(1.9)',
+					boxShadow: `0 0 12px 2px ${color}`,
+					offset: 0.3
+				},
+				{ transform: 'scale(1)', boxShadow: '0 0 0 0 transparent' }
+			],
+			{ duration: 520, easing: 'ease-out' }
+		)
+	}
+	const device = $('.device'),
+		box = device.getBoundingClientRect(),
+		r = cell.getBoundingClientRect(),
+		tip = document.createElement('div')
+	tip.className = 'tip'
+	tip.textContent = cell.title
+	tip.style.left = `${Math.max(70, Math.min(box.width - 70, r.left + r.width / 2 - box.left))}px`
+	tip.style.top = `${r.top - box.top}px`
+	$('.tip')?.remove()
+	device.append(tip)
+	setTimeout(() => tip.remove(), 1600)
 }
 function underline() {
 	const s = $('.seg')
@@ -480,6 +629,29 @@ function refresh(direction = 0) {
 	underline()
 	countUp(el)
 	drawStrips()
+	const key = recap.keys[pageIndex],
+		mood = moodOf(key)
+	setMood(mood)
+	if (direction) {
+		sound.play('whoosh', 0, direction)
+		haptic('selection')
+		stars.shift(direction)
+	}
+	let settle = 0
+	if (key === 'cal' && recap.values.length > 1) playYear()
+	for (const box of el.querySelectorAll('.vstrip')) settle = playStrip(box)
+	const brightest =
+		key === 'bright' ||
+		(key === 'year' &&
+			el.querySelector('.sub')?.textContent.includes('brightest year'))
+	if (brightest) flare(settle)
+	else if (direction > 0 && pageIndex === recap.keys.length - 1) {
+		setTimeout(() => {
+			sound.play('resolve', 0, mood)
+			haptic('impact', 'medium')
+		}, 400)
+		flare(0.4, false)
+	}
 	if (direction && !motion.matches) {
 		transition = el.animate(
 			[
@@ -495,6 +667,9 @@ function refresh(direction = 0) {
 	}
 	el.querySelectorAll('[data-mode]').forEach(b =>
 		b.addEventListener('click', () => {
+			if (streakOn === (b.dataset.mode === 'run')) return
+			sound.play('click')
+			haptic('selection')
 			streakOn = b.dataset.mode === 'run'
 			el.querySelector('.months').outerHTML =
 				`<div class="plot months settled ${streakOn ? 'dim' : ''}">${monthGrid()}</div>`
@@ -538,6 +713,10 @@ $('#forward').onclick = () =>
 document.addEventListener('keydown', e => {
 	if (e.key === 'ArrowRight') go(pageIndex + 1)
 	if (e.key === 'ArrowLeft') go(pageIndex - 1)
+})
+$('.slide').addEventListener('click', e => {
+	const cell = e.target.closest?.('.months .grid i:not(.pad)')
+	if (cell) tapDay(cell)
 })
 let touch = null
 $('.slide').addEventListener(
@@ -631,5 +810,25 @@ async function loadRecap() {
 		showMessage('Couldn’t load your recap', '', retry)
 	}
 }
+const speaker = 'M4 9.5h3.5L12 6v12l-4.5-3.5H4z',
+	soundButton = $('.sound')
+function paintSoundButton() {
+	soundButton.setAttribute('aria-pressed', String(sound.on))
+	soundButton.setAttribute('aria-label', sound.on ? 'Mute sound' : 'Play sound')
+	soundButton.innerHTML = icon(
+		speaker +
+			(sound.on
+				? 'M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11'
+				: 'M16 9.5l5 5M21 9.5l-5 5')
+	)
+}
+soundButton.onclick = () => {
+	sound.set(!sound.on)
+	haptic('selection')
+	paintSoundButton()
+}
+paintSoundButton()
+sound.resumeOnGesture()
 startAurora($('.aurora'), motion)
+const stars = startStars($('.stars'), motion)
 loadRecap()
