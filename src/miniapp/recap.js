@@ -613,7 +613,42 @@ function underline() {
 	s.style.setProperty('--left', `${b.offsetLeft}px`)
 	s.style.setProperty('--width', `${b.offsetWidth}px`)
 }
+/**
+ * Lays the calendar out with the biggest months that fit the screen. For each
+ * row length that divides twelve, it narrows the block until nothing scrolls
+ * (cells are square, so height follows width; labels and gaps don't, hence a
+ * few passes), then keeps the row length that left the widest months. Ties go
+ * to the longer rows.
+ */
+function fitMonths() {
+	const slide = $('.slide'),
+		grid = slide.querySelector('.months')
+	if (!grid) return
+	const month = grid.firstElementChild
+	let best = null
+	for (const perRow of [6, 4, 3, 2]) {
+		grid.style.setProperty('--per-row', perRow)
+		grid.style.width = ''
+		for (let pass = 0; pass < 5; pass++) {
+			const over = slide.scrollHeight - slide.clientHeight
+			if (over <= 0) break
+			const width = grid.offsetWidth * (1 - (over + 1) / grid.offsetHeight)
+			grid.style.width = `${Math.max(200, Math.floor(width))}px`
+		}
+		const fits = slide.scrollHeight <= slide.clientHeight
+		const size = month.offsetWidth
+		if (
+			!best ||
+			(fits && !best.fits) ||
+			(fits === best.fits && size > best.size + 1)
+		)
+			best = { perRow, width: grid.style.width, size, fits }
+	}
+	grid.style.setProperty('--per-row', best.perRow)
+	grid.style.width = best.width
+}
 window.addEventListener('resize', () => {
+	fitMonths()
 	underline()
 	drawStrips()
 })
@@ -628,6 +663,7 @@ function refresh(direction = 0) {
 	el.innerHTML = screen(recap.keys[pageIndex])
 	el.dataset.screen = recap.keys[pageIndex].replace(/\d$/, '')
 	el.scrollTop = 0
+	fitMonths()
 	underline()
 	countUp(el)
 	drawStrips()
@@ -681,6 +717,7 @@ function refresh(direction = 0) {
 			streakOn = b.dataset.mode === 'run'
 			el.querySelector('.months').outerHTML =
 				`<div class="plot months settled ${streakOn ? 'dim' : ''}">${monthGrid()}</div>`
+			fitMonths()
 			el.querySelectorAll('[data-mode]').forEach(x =>
 				x.setAttribute(
 					'aria-pressed',
@@ -854,7 +891,10 @@ async function loadRecap() {
 			return
 		}
 		refresh()
-		document.fonts?.ready.then(underline)
+		document.fonts?.ready.then(() => {
+			fitMonths()
+			underline()
+		})
 	} catch {
 		$('.slide').inert = false
 		const retry = document.createElement('button')
