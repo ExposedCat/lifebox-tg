@@ -203,7 +203,11 @@ function tint(elements, colors, ms) {
 /** The year's rated days, each a dot in its colour, spiral into (x, y). */
 function gather(canvas, recap, ms, alive, x, y) {
 	const ctx = canvas.getContext('2d')
-	if (!ctx) return wait(ms)
+	const begin = () => sound.play('leadIn', 0, ms / 1000)
+	if (!ctx) {
+		begin()
+		return wait(ms)
+	}
 	const ratio = Math.min(2, devicePixelRatio || 1),
 		w = canvas.clientWidth,
 		h = canvas.clientHeight
@@ -224,7 +228,10 @@ function gather(canvas, recap, ms, alive, x, y) {
 	return new Promise(done => {
 		const frame = now => {
 			if (!alive()) return done()
-			start ??= now
+			if (start === null) {
+				start = now
+				begin()
+			}
 			const t = Math.min(1, (now - start) / ms)
 			ctx.clearRect(0, 0, w, h)
 			ctx.globalCompositeOperation = 'lighter'

@@ -69,6 +69,7 @@ export function engine(ctx) {
 	let mood = 0,
 		previous = 81,
 		chord = CHORDS[0],
+		lead = null,
 		riser = null
 
 	/** Sends a voice to the mix, part of it through the hall. */
@@ -218,17 +219,46 @@ export function engine(ctx) {
 			}
 		}
 	}
-	function cancelRise(at) {
-		if (!riser) return
-		const level = riser.gain,
-			cueVolume = level.value,
-			musicVolume = music.gain.value
-		level.cancelScheduledValues(at)
-		level.setValueAtTime(cueVolume, at)
-		level.linearRampToValueAtTime(0, at + 0.045)
-		riser = null
+	function climbingStrings(at, until, destination, [from, to]) {
+		// The close A and B-flat voices tighten as the strings climb.
+		return [45, 57, 58, 64].map((note, i) => {
+			const voice = ctx.createOscillator(),
+				panner = panVoice((i - 1.5) * 0.39)
+			voice.type = 'sawtooth'
+			voice.frequency.setValueAtTime(midi(note + from), at)
+			voice.frequency.exponentialRampToValueAtTime(midi(note + to), until)
+			voice.connect(panner).connect(destination)
+			voice.start(at)
+			return voice
+		})
+	}
+	function holdMusic(at) {
+		const volume = music.gain.value
 		music.gain.cancelScheduledValues(at)
-		music.gain.setValueAtTime(musicVolume, at)
+		music.gain.setValueAtTime(volume, at)
+	}
+	function fadeLead(at, fade) {
+		if (!lead) return
+		const level = lead.cue.gain,
+			volume = level.value
+		level.cancelScheduledValues(at)
+		level.setValueAtTime(volume, at)
+		level.linearRampToValueAtTime(0, at + fade)
+		for (const voice of lead.strings) voice.stop(at + fade)
+	}
+	function cancelRise(at) {
+		if (!lead && !riser) return
+		fadeLead(at, 0.045)
+		lead = null
+		if (riser) {
+			const level = riser.gain,
+				cueVolume = level.value
+			level.cancelScheduledValues(at)
+			level.setValueAtTime(cueVolume, at)
+			level.linearRampToValueAtTime(0, at + 0.045)
+			riser = null
+		}
+		holdMusic(at)
 		music.gain.linearRampToValueAtTime(1, at + 0.18)
 	}
 	/** A soft sine pad under each bar: the root low, the chord above. */
@@ -362,9 +392,39 @@ export function engine(ctx) {
 			bell(at, midi(50), { gain: 0.03, decay: 3.6 })
 			jingle(at + 0.05, { count: 12, spread: 0.3, gain: 0.01 })
 		},
-		/** A drum roll and climbing strings run out just before the reveal. */
-		rise(at, seconds) {
+		/** The first pulses follow the spiral. The strings carry into the roll. */
+		leadIn(at, spiralSeconds) {
 			cancelRise(at)
+			const gathered = at + spiralSeconds,
+				climbed = gathered + 3,
+				cue = ctx.createGain(),
+				filter = ctx.createBiquadFilter(),
+				swell = ctx.createGain()
+			filter.type = 'lowpass'
+			filter.frequency.setValueAtTime(190, at)
+			filter.frequency.exponentialRampToValueAtTime(460, gathered)
+			filter.frequency.exponentialRampToValueAtTime(650, climbed)
+			swell.gain.setValueAtTime(0, at)
+			swell.gain.linearRampToValueAtTime(0.018, at + 0.18)
+			swell.gain.linearRampToValueAtTime(0.027, gathered)
+			swell.gain.linearRampToValueAtTime(0.041, climbed)
+			filter.connect(swell).connect(cue)
+			out(cue, 0)
+			lead = { cue, strings: climbingStrings(at, climbed, filter, [-5, 0]) }
+			for (const step of [0, 0.46, 0.8]) {
+				drum(at + spiralSeconds * step, cue, {
+					pitch: 138 + step * 30,
+					gain: 0.075 + step * 0.015,
+					decay: 0.24
+				})
+			}
+			holdMusic(at)
+			music.gain.linearRampToValueAtTime(0.38, at + 0.65)
+		},
+		/** The final drum roll and climbing strings cut out before the reveal. */
+		rise(at, seconds) {
+			if (riser) cancelRise(at)
+			fadeLead(at, 0.35)
 			const end = at + seconds,
 				breakAt = end - 0.075,
 				cue = ctx.createGain()
@@ -373,8 +433,7 @@ export function engine(ctx) {
 			cue.gain.setValueAtTime(1, breakAt - 0.028)
 			cue.gain.linearRampToValueAtTime(0, breakAt)
 			out(cue, 0)
-			music.gain.cancelScheduledValues(at)
-			music.gain.setValueAtTime(music.gain.value, at)
+			holdMusic(at)
 			music.gain.linearRampToValueAtTime(0.12, at + 0.24)
 			music.gain.linearRampToValueAtTime(0, breakAt)
 			music.gain.setValueAtTime(0, end + 0.32)
@@ -407,17 +466,8 @@ export function engine(ctx) {
 			swell.gain.linearRampToValueAtTime(0.035, at + seconds * 0.55)
 			swell.gain.linearRampToValueAtTime(0.063, breakAt)
 			strings.connect(swell).connect(cue)
-			// The close A and B-flat voices tighten as the strings climb.
-			for (const [i, note] of [45, 57, 58, 64].entries()) {
-				const string = ctx.createOscillator(),
-					panner = panVoice((i - 1.5) * 0.39)
-				string.type = 'sawtooth'
-				string.frequency.setValueAtTime(midi(note), at)
-				string.frequency.exponentialRampToValueAtTime(midi(note + 7), breakAt)
-				string.connect(panner).connect(strings)
-				string.start(at)
-				string.stop(breakAt)
-			}
+			for (const voice of climbingStrings(at, breakAt, strings, [0, 7]))
+				voice.stop(breakAt)
 			const air = noise(breakAt - at),
 				sweep = ctx.createBiquadFilter(),
 				airGain = ctx.createGain()
@@ -434,6 +484,7 @@ export function engine(ctx) {
 		cancelRise,
 		/** A single full-band hit on the reveal, then a short brass answer. */
 		bloom(at) {
+			lead = null
 			riser = null
 			const impact = ctx.createGain()
 			impact.gain.value = 0.64
