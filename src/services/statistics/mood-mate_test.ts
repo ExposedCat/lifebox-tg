@@ -3,31 +3,50 @@ import { connectToDb } from '../../init/database.ts'
 import { updateUserDayRate } from '../database/user.crud.ts'
 import { getMoodMate, mateScore } from './mood-mate.ts'
 
-const day = (i: number) => new Date(Date.UTC(2025, 0, 1 + i, 12))
+// Every fifth day, so 20 ratings span four months.
+const day = (i: number) => new Date(Date.UTC(2025, 0, 1 + i * 5, 12))
 async function rate(
 	db: Awaited<ReturnType<typeof connectToDb>>,
 	id: number,
 	name: string,
-	values: number[]
+	values: number[],
+	username?: string | null
 ) {
 	for (const [i, value] of values.entries())
-		await updateUserDayRate(db, id, name, `p${i}`, value, day(i))
+		await updateUserDayRate(db, id, name, `p${i}`, value, day(i), username)
 }
 
-test('closeness on shared days outweighs a similar mix, and short overlaps are trusted less', () => {
-	const year = (values: number[]) => new Map(values.map((v, i) => [i + 1, v]))
-	const me = year([0, 1, -1, 0, 2, 0, -1, 0, 1, 0])
-	const twin = mateScore(me, year([0, 1, -1, 0, 2, 0, -1, 0, 1, 0]))
-	const shuffled = mateScore(me, year([1, 0, 0, -1, 0, 2, 0, -1, 0, 1]))
-	expect(twin.score).toBeGreaterThan(shuffled.score)
-	expect(twin.shared).toBe(10)
-	// Perfect agreement over 10 days still sits below 1: 10 days earn a third of full trust.
-	expect(twin.score).toBeLessThan(1)
-	const apart = mateScore(me, new Map([[400, 0]]))
-	expect(apart.shared).toBe(0)
+test('mates feel the same at the same time: same ups and downs, same level', () => {
+	// Weekly moods: a wave between −1 and +1 over 30 weeks.
+	const weeks = (mood: (week: number) => number, count = 30) =>
+		new Map(Array.from({ length: count }, (_, w) => [w, mood(w)]))
+	const wave = (w: number) => Math.sin(w / 2)
+	const mine = weeks(wave)
+	const score = (theirs: Map<number, number>, myLevel = 0, theirLevel = 0) =>
+		mateScore(mine, theirs, myLevel, theirLevel).score
+	const twin = score(weeks(wave))
+	// Down when you are up is the opposite of a mate.
+	expect(score(weeks(w => -wave(w)))).toBeLessThan(0)
+	// A flat year says nothing about when you felt what.
+	expect(
+		mateScore(
+			mine,
+			weeks(() => 0),
+			0,
+			0
+		).together
+	).toBe(0)
+	// The same timing at a different level feels less the same: a quarter
+	// point off per point apart.
+	expect(score(weeks(wave), 0, 1.5)).toBeCloseTo(twin - 0.375)
+	expect(twin).toBeGreaterThan(score(weeks(wave), 0, 0.5))
+	// Four shared weeks are trusted far less than thirty.
+	expect(score(weeks(wave, 4))).toBeLessThan(twin / 2)
+	// Fewer than four shared weeks do not count at all.
+	expect(mateScore(mine, weeks(wave, 3), 0, 0).together).toBe(0)
 })
 
-test('the Mood Mate is the closest named regular; casual and nameless raters are never mates', async () => {
+test('the Mood Mate moved with you; casual raters get none and nameless people are never mates', async () => {
 	const db = await connectToDb(':memory:')
 	try {
 		const now = new Date('2025-12-01T12:00:00Z')
@@ -50,9 +69,85 @@ test('the Mood Mate is the closest named regular; casual and nameless raters are
 		expect(mate?.bothBad).toBe(5)
 		expect(mate?.mix).toEqual([0, 5, 10, 5, 0])
 		expect(mate?.monthly[0]).toBe(0)
-		// A casual rater still gets a mate, chosen among the regulars.
-		expect((await getMoodMate(db, 4, 2025, now))?.name).toBe('Me')
+		// Twin's mate is Me too: rare.
+		expect(mate?.mutual).toBe(true)
+		// Five ratings are too few to tell when someone felt what.
+		expect(await getMoodMate(db, 4, 2025, now)).toBeNull()
 		expect(await getMoodMate(db, 99, 2025, now)).toBeNull()
+	} finally {
+		await db.destroy()
+	}
+})
+
+test('idiots get a mate but are never one', async () => {
+	const db = await connectToDb(':memory:')
+	try {
+		const now = new Date('2025-07-01T12:00:00Z')
+		// +2 every day from January to April: over 20 days in a row.
+		const daily = async (id: number, name: string) => {
+			for (let i = 0; i < 100; i++)
+				await updateUserDayRate(
+					db,
+					id,
+					name,
+					`d${i}`,
+					2,
+					new Date(Date.UTC(2025, 0, 1 + i, 12))
+				)
+		}
+		await daily(1, 'Always fine')
+		await daily(3, 'Also always fine')
+		await rate(db, 2, 'Mostly fine', [
+			...Array(25).fill(2),
+			...Array(10).fill(1)
+		])
+		expect((await getMoodMate(db, 3, 2025, now))?.name).toBe('Mostly fine')
+		// Without them, nobody else qualifies.
+		expect(await getMoodMate(db, 2, 2025, now)).toBeNull()
+	} finally {
+		await db.destroy()
+	}
+})
+
+test('a mate needs ratings spread over three months', async () => {
+	const db = await connectToDb(':memory:')
+	try {
+		const now = new Date('2025-12-01T12:00:00Z')
+		const mine = Array.from({ length: 20 }, (_, i) => [0, 1, -1, 0][i % 4])
+		await rate(db, 1, 'Me', mine)
+		// A perfect twin, but all in one January burst.
+		for (const [i, value] of mine.entries())
+			await updateUserDayRate(
+				db,
+				2,
+				'Burst',
+				`b${i}`,
+				value,
+				new Date(Date.UTC(2025, 0, 1 + i, 12))
+			)
+		await rate(
+			db,
+			3,
+			'Steady',
+			mine.map(v => (v < 0 ? 0 : v))
+		)
+		expect((await getMoodMate(db, 1, 2025, now))?.name).toBe('Steady')
+	} finally {
+		await db.destroy()
+	}
+})
+
+test('a mate with a username shows as @username', async () => {
+	const db = await connectToDb(':memory:')
+	try {
+		const now = new Date('2025-12-01T12:00:00Z')
+		const mine = Array.from({ length: 20 }, (_, i) => [0, 1, -1, 0][i % 4])
+		await rate(db, 1, 'Me', mine)
+		await rate(db, 2, 'Twin', mine, 'twin_handle')
+		expect((await getMoodMate(db, 1, 2025, now))?.name).toBe('@twin_handle')
+		// Losing the username falls back to the first name.
+		await rate(db, 2, 'Twin', mine.slice(0, 1), null)
+		expect((await getMoodMate(db, 1, 2025, now))?.name).toBe('Twin')
 	} finally {
 		await db.destroy()
 	}

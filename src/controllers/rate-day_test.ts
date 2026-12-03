@@ -3,7 +3,6 @@ import { Api, Context } from 'grammy'
 
 import { connectToDb } from '../init/database.ts'
 import { createPoll } from '../services/database/poll.ts'
-import { getUserAverages } from '../services/database/statistics.ts'
 import type { CustomContext } from '../types/index.ts'
 import { controller } from './rate-day.ts'
 
@@ -34,12 +33,22 @@ test('withdrawal removes only this voter and poll and allows a later new vote', 
 		await answer(1, 'p2', [4])
 		await answer(1, 'p1', [])
 		await answer(1, 'p1', [])
-		expect((await getUserAverages(db, null)).map(u => u.lifeQuality)).toEqual([
-			-2, 2
+		const votes = () =>
+			db
+				.selectFrom('day_rates')
+				.select(['user_id', 'poll_id', 'value'])
+				.orderBy('user_id')
+				.orderBy('poll_id')
+				.execute()
+		expect(await votes()).toEqual([
+			{ user_id: 1, poll_id: 'p2', value: -2 },
+			{ user_id: 2, poll_id: 'p1', value: 2 }
 		])
 		await answer(1, 'p1', [0])
-		expect((await getUserAverages(db, null)).map(u => u.lifeQuality)).toEqual([
-			0, 2
+		expect(await votes()).toEqual([
+			{ user_id: 1, poll_id: 'p1', value: 2 },
+			{ user_id: 1, poll_id: 'p2', value: -2 },
+			{ user_id: 2, poll_id: 'p1', value: 2 }
 		])
 	} finally {
 		await db.destroy()

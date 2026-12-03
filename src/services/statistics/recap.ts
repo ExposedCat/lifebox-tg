@@ -19,6 +19,7 @@ function votes(database: Database, userId: number, since: Date, until: Date) {
 
 export async function getsBoardEntrance(database: Database, userId: number) {
 	if (userId === APP_ENV.WRAPPED_BOARD_TEST_USER_ID) return true
+	// Only the ten idiots the board actually shows get the entrance.
 	const boards = await getLifeQualityBoards(database, null)
 	return boards.idiots.some(entry => entry.userId === userId)
 }

@@ -7,7 +7,7 @@ import {
 import type { CustomContext } from '../types/index.ts'
 
 // Runs on every group update. Users, groups and memberships are never deleted,
-// so once a (chat, user, name) combination is synced it needs no further
+// so once a (chat, user, name, username) combination is synced it needs no further
 // writes until the process restarts or the user renames themselves.
 const MAX_SYNCED = 50_000
 const synced = new Set<string>()
@@ -28,9 +28,15 @@ middleware
 			markSynced(groupKey)
 		}
 		if (from) {
-			const userKey = `${chat.id}:${from.id}:${from.first_name}`
+			const userKey = `${chat.id}:${from.id}:${from.first_name}:${from.username ?? ''}`
 			if (!synced.has(userKey)) {
-				await createUserIfNotExists(db, from.id, from.first_name, chat.id)
+				await createUserIfNotExists(
+					db,
+					from.id,
+					from.first_name,
+					chat.id,
+					from.username ?? null
+				)
 				markSynced(userKey)
 			}
 		}

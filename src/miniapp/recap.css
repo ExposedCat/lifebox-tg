@@ -649,6 +649,58 @@ h1 {
 	background-image: linear-gradient(135deg, #c9b8f0, #7a8cff);
 	animation-delay: .3s;
 }
+/* Rare: you are each other's mate. The rare-type pill in the pair's colours,
+   and one glow around both avatars. */
+.mutual-badge {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: fit-content;
+	margin: clamp(14px, 2.4vh, 22px) auto calc(-1 * clamp(6px, 1vh, 12px));
+	padding: 4px 12px 4px 10px;
+	border-radius: 999px;
+	font-size: 1.1rem;
+	font-weight: 600;
+	letter-spacing: .14em;
+	text-transform: uppercase;
+	color: #8ff5d2;
+	background: linear-gradient(
+		100deg,
+		color-mix(in oklab, #50c6b0 26%, #0c0c0d),
+		color-mix(in oklab, #7a8cff 18%, #0c0c0d)
+	);
+	box-shadow: 0 0 22px -8px #50c6b0;
+	animation: rise-in .55s .1s cubic-bezier(0.2, 0.75, 0.2, 1) both;
+}
+.mutual-badge::before {
+	content: "";
+	width: 7px;
+	height: 7px;
+	transform: rotate(45deg);
+	background: linear-gradient(135deg, #8ff5d2, #7a8cff);
+	box-shadow: 0 0 8px #8ff5d2;
+}
+.mates.mutual {
+	position: relative;
+}
+.mates.mutual::before {
+	content: "";
+	position: absolute;
+	inset: -14% 22%;
+	border-radius: 999px;
+	background: radial-gradient(
+		closest-side,
+		color-mix(in oklab, #50c6b0 45%, transparent),
+		color-mix(in oklab, #7a8cff 18%, transparent) 70%,
+		transparent
+	);
+	filter: blur(14px);
+	animation: fade-in 1.2s .5s both;
+}
+.mates.mutual .avatar {
+	box-shadow: 0 0 0 3px #000, 0 0 0 5px
+		color-mix(in oklab, #8ff5d2 70%, transparent);
+}
 .mate-names {
 	text-align: center;
 	font-size: 1.5rem;

@@ -1,23 +1,41 @@
 import { sql } from 'kysely'
 
-import { roundOneDecimal } from '../../helpers/math.ts'
 import type { Database, UserProfile } from '../../types/index.ts'
 import { getValueState } from '../statistics/get-value-state.ts'
-import { getAverageLifeQuality } from './statistics.ts'
+import { getAverageLifeQuality, getUserLifeQuality } from './statistics.ts'
 
-// Upserts the user, rewriting the name only when it actually changed so the
-// hot path (every group message) does not dirty the database.
-async function upsertUser(database: Database, id: number, name: string | null) {
+// Upserts the user, rewriting the name and username only when they actually
+// changed so the hot path (every group message) does not dirty the database.
+// An empty name never clears the stored one; an undefined username is unknown
+// and leaves it alone, while null means the user has none.
+async function upsertUser(
+	database: Database,
+	id: number,
+	name: string | null,
+	username?: string | null
+) {
+	const changes: { name?: string; username?: string | null } = {}
+	if (name !== null) changes.name = name
+	if (username !== undefined) changes.username = username
+	const keys = Object.keys(changes)
 	await database
 		.insertInto('users')
-		.values({ user_id: id, name })
+		.values({ user_id: id, name, username: username ?? null })
 		.onConflict(conflict =>
-			name === null
-				? conflict.column('user_id').doNothing()
-				: conflict
+			keys.length
+				? conflict
 						.column('user_id')
-						.doUpdateSet({ name })
-						.where(sql<boolean>`users.name IS NOT excluded.name`)
+						.doUpdateSet(changes)
+						.where(
+							sql<boolean>`${sql.join(
+								keys.map(
+									key =>
+										sql`users.${sql.ref(key)} IS NOT excluded.${sql.ref(key)}`
+								),
+								sql` OR `
+							)}`
+						)
+				: conflict.column('user_id').doNothing()
 		)
 		.execute()
 }
@@ -26,10 +44,11 @@ export async function createUserIfNotExists(
 	database: Database,
 	id: number,
 	name: string,
-	initialGroupId: number
+	initialGroupId: number,
+	username?: string | null
 ) {
 	await database.transaction().execute(async transaction => {
-		await upsertUser(transaction, id, name || null)
+		await upsertUser(transaction, id, name || null, username)
 		// Appends the membership unless the user is already in that group.
 		await transaction
 			.insertInto('user_groups')
@@ -59,10 +78,11 @@ export async function updateUserDayRate(
 	name: string,
 	pollId: string,
 	value: number,
-	date: Date
+	date: Date,
+	username?: string | null
 ) {
 	await database.transaction().execute(async transaction => {
-		await upsertUser(transaction, id, name)
+		await upsertUser(transaction, id, name, username)
 
 		const existingRate = await transaction
 			.selectFrom('day_rates')
@@ -106,18 +126,17 @@ export async function getUserProfile(
 ) {
 	const row = await database
 		.selectFrom('users')
-		.leftJoin('day_rates', 'day_rates.user_id', 'users.user_id')
-		.select(['users.name', database.fn.avg('day_rates.value').as('average')])
-		.where('users.user_id', '=', userId)
-		.groupBy('users.user_id')
+		.select('name')
+		.where('user_id', '=', userId)
 		.executeTakeFirst()
 	if (!row) {
 		return null
 	}
 
+	// Shrunk like the group's list, so a few votes do not read as extreme.
 	const user: UserProfile = {
 		name: row.name ?? undefined,
-		lifeQuality: roundOneDecimal(Number(row.average ?? 0))
+		lifeQuality: await getUserLifeQuality(database, userId, localGroupId)
 	}
 	const averageLifeQuality = await getAverageLifeQuality(database, localGroupId)
 	const state = getValueState(user.lifeQuality, averageLifeQuality)

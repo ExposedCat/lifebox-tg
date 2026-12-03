@@ -446,7 +446,9 @@ const escapeHtml = text =>
 			]
 	)
 const initial = name =>
-	escapeHtml([...String(name).trim()][0]?.toUpperCase() ?? '?')
+	escapeHtml(
+		[...String(name).trim().replace(/^@/, '')][0]?.toUpperCase() ?? '?'
+	)
 const mixBar = counts =>
 	`<div class="mix-bar">${counts
 		.map((n, i) => (n ? `<i style="flex:${n};--c:${palette[i]}"></i>` : ''))
@@ -493,8 +495,9 @@ function mateScreen() {
 		name = escapeHtml(mate.name),
 		mine = recap.monthly.map(v => (v.length ? sum(v) / v.length : null)),
 		myAverage = sum(recap.values) / recap.values.length
-	return `${heading('Mood Mate', 'Whose year felt most like yours')}
-		<div class="mates">
+	return `${heading('Mood Mate', 'Who felt like you, when you did')}
+		${mate.mutual ? '<p class="mutual-badge">Each other’s mate</p>' : ''}
+		<div class="mates${mate.mutual ? ' mutual' : ''}">
 			<span class="avatar me" data-me>${initial(window.Telegram?.WebApp?.initDataUnsafe?.user?.first_name ?? 'You')}</span>
 			<span class="avatar mate" data-mate>${initial(mate.name)}</span>
 		</div>

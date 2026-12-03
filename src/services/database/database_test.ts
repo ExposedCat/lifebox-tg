@@ -16,7 +16,12 @@ import {
 	getUserProfile,
 	updateUserDayRate
 } from './user.crud.ts'
-import { getTopLifeUsers } from './user.graph.ts'
+import {
+	getIdiots,
+	getLifeQualityBoards,
+	getTopLifeUsers,
+	longestRun
+} from './user.graph.ts'
 
 let db: Database
 
@@ -45,7 +50,21 @@ describe('createUserIfNotExists', () => {
 		await createUserIfNotExists(db, 10, 'Anna', -1)
 		await createUserIfNotExists(db, 10, '', -1)
 		const user = await db.selectFrom('users').selectAll().executeTakeFirst()
-		expect(user).toEqual({ user_id: 10, name: 'Anna' })
+		expect(user).toEqual({ user_id: 10, name: 'Anna', username: null })
+	})
+
+	test('keeps the username in step, leaving it alone when unknown', async () => {
+		const username = async () =>
+			(await db.selectFrom('users').select('username').executeTakeFirst())
+				?.username
+		await createUserIfNotExists(db, 10, 'Ann', -1, 'ann')
+		expect(await username()).toBe('ann')
+		await createUserIfNotExists(db, 10, 'Ann', -1)
+		expect(await username()).toBe('ann')
+		await createUserIfNotExists(db, 10, '', -1, 'ann_new')
+		expect(await username()).toBe('ann_new')
+		await updateUserDayRate(db, 10, 'Ann', 'poll-1', 1, new Date(), null)
+		expect(await username()).toBeNull()
 	})
 })
 
@@ -68,30 +87,33 @@ describe('updateUserDayRate', () => {
 })
 
 describe('life quality', () => {
-	test('averages per user, then across users, within a group', async () => {
-		const date = new Date(2025, 5, 1)
-		await createUserIfNotExists(db, 1, 'A', -1)
-		await createUserIfNotExists(db, 2, 'B', -1)
-		await createUserIfNotExists(db, 3, 'C', -2)
-		await updateUserDayRate(db, 1, 'A', 'p1', 2, date)
-		await updateUserDayRate(db, 1, 'A', 'p2', 1, date)
-		await updateUserDayRate(db, 2, 'B', 'p1', -1, date)
-		await updateUserDayRate(db, 3, 'C', 'p1', -2, date)
-
+	test('a few +2 votes do not outrank a steady regular', async () => {
+		const day = (i: number) => new Date(2025, 0, 1 + i)
+		for (const id of [1, 2, 3])
+			await createUserIfNotExists(db, id, `U${id}`, -1)
+		await createUserIfNotExists(db, 4, 'U4', -2)
+		// U1: three +2 votes. U2: sixty +1 votes. U3: sixty 0 votes.
+		for (let i = 0; i < 3; i++)
+			await updateUserDayRate(db, 1, 'U1', `a${i}`, 2, day(i))
+		for (let i = 0; i < 60; i++) {
+			await updateUserDayRate(db, 2, 'U2', `b${i}`, 1, day(i))
+			await updateUserDayRate(db, 3, 'U3', `c${i}`, 0, day(i))
+		}
+		await updateUserDayRate(db, 4, 'U4', 'd0', -2, day(0))
+		// The group's pooled mood is 66 / 123 ≈ 0.54; each average starts with
+		// 30 votes of it: U1 (6 + 16.1) / 33, U2 (60 + 16.1) / 90, U3 16.1 / 90.
 		expect(await getUserAverages(db, -1)).toEqual([
-			{ userId: 1, name: 'A', lifeQuality: 1.5 },
-			{ userId: 2, name: 'B', lifeQuality: -1 }
+			{ userId: 1, name: 'U1', lifeQuality: 0.7 },
+			{ userId: 2, name: 'U2', lifeQuality: 0.8 },
+			{ userId: 3, name: 'U3', lifeQuality: 0.2 }
 		])
-		expect(await getAverageLifeQuality(db, -1)).toBe(0.3)
-		expect(await getAverageLifeQuality(db, null)).toBe(-0.5)
+		const top = await getTopLifeUsers(db, -1)
+		expect(top.list.map(user => user.name)).toEqual(['U2', 'U1', 'U3'])
+		expect(top.average).toBe(0.6)
+		expect(await getAverageLifeQuality(db, -1)).toBe(0.6)
 		expect(await getAverageLifeQuality(db, -3)).toBe(0)
-		expect(await getTopLifeUsers(db, -1)).toEqual({
-			list: [
-				{ name: 'A', lifeQuality: 1.5 },
-				{ name: 'B', lifeQuality: -1 }
-			],
-			average: 0.3
-		})
+		// A profile shows the same shrunk value as the list.
+		expect((await getUserProfile(db, 1, -1))?.user.lifeQuality).toBe(0.7)
 	})
 })
 
@@ -110,7 +132,7 @@ describe('getUserRecap', () => {
 	})
 })
 
-test('profile and ranking ignore missing votes and agree on negative rounding ties', async () => {
+test('profile and ranking ignore missing votes and agree with each other', async () => {
 	for (const id of [1, 2, 3])
 		await createUserIfNotExists(db, id, `User ${id}`, -1)
 	const values = [[1, null], [-1, 0, 0, 0], [null]]
@@ -129,13 +151,14 @@ test('profile and ranking ignore missing votes and agree on negative rounding ti
 			.execute()
 	}
 	const top = await getTopLifeUsers(db, -1)
-	expect(top.list.map(it => it.lifeQuality)).toEqual([1, -0.2])
+	// Pooled mood 0: user 1 is 1 / 31, user 2 is −1 / 34, both round to 0.
+	expect(top.list.map(it => it.lifeQuality)).toEqual([0, 0])
 	for (const [index, entry] of top.list.entries()) {
 		const profile = await getUserProfile(db, index + 1, -1)
 		expect(profile?.user.lifeQuality).toBe(entry.lifeQuality)
 		expect(profile?.averageLifeQuality).toBe(top.average)
 	}
-	expect(top.average).toBe(0.4)
+	expect(top.average).toBe(0)
 })
 
 test('normal rating band includes negative and zero group averages', () => {
@@ -193,5 +216,70 @@ describe('group settings', () => {
 				receiveDailyPolls: true
 			}
 		})
+	})
+})
+
+describe('idiots', () => {
+	const now = new Date('2026-06-01T12:00:00Z')
+	// One vote every `step` days, the last one `endDaysAgo` before `now`.
+	async function votes(id: number, values: number[], endDaysAgo = 1, step = 1) {
+		for (const [i, value] of values.entries()) {
+			const date = new Date(now)
+			date.setDate(date.getDate() - endDaysAgo - (values.length - 1 - i) * step)
+			await updateUserDayRate(db, id, `U${id}`, `p${id}-${i}`, value, date)
+		}
+	}
+	const fill = (n: number, value: number) => Array(n).fill(value)
+
+	test('runs survive one skipped day, not two, and break on any other rating', () => {
+		const day = (n: number) => Date.UTC(2026, 0, 1 + n, 12)
+		const run = (days: number[], values: number[]) =>
+			longestRun(
+				days.map((d, i) => ({ date: day(d), value: values[i] })),
+				2
+			)
+		expect(run([0, 1, 2, 3, 4, 5, 6], [2, 0, 0, 0, 2, 2, 2])).toBe(3)
+		expect(run([0, 2, 4, 6], [2, 2, 2, 2])).toBe(4)
+		expect(run([0, 3, 6, 9], [2, 2, 2, 2])).toBe(1)
+		// The latest rating of a day owns it.
+		expect(
+			longestRun(
+				[
+					{ date: day(0), value: 2 },
+					{ date: day(1), value: 2 },
+					{ date: day(1) + 1000, value: 0 },
+					{ date: day(2), value: 2 }
+				],
+				2
+			)
+		).toBe(1)
+	})
+
+	test('over 90% one extreme, with more than 20 days of it in a row', async () => {
+		await votes(1, [...fill(21, 2), 1]) // 21 in a row, 95% +2
+		await votes(2, fill(20, 2)) // only 20 in a row
+		await votes(3, [...fill(36, 2), ...fill(4, 1)]) // exactly 90%
+		await votes(4, [...fill(40, -2), 0]) // −2 counts too
+		await votes(5, [...fill(16, 2), ...fill(16, -2)]) // half and half
+		await votes(6, fill(30, 2), 1, 2) // every other day still runs
+		await votes(7, fill(30, 2), 1, 3) // two skipped days break it
+		await votes(8, [...fill(15, 2), 0, ...fill(15, 2)]) // broken in the middle
+		// All +2, but more than a year ago; this year's votes are mixed.
+		await votes(9, fill(60, 2), 400)
+		await votes(9, [...fill(20, 1), ...fill(20, 0)])
+		const ids = (await getIdiots(db, null, now)).map(user => user.userId)
+		expect(ids.toSorted()).toEqual([1, 4, 6])
+		// Idiots leave the happiest and saddest boards for their own.
+		const boards = await getLifeQualityBoards(db, null, now)
+		expect(boards.idiots.map(user => user.userId).toSorted()).toEqual([1, 4, 6])
+		const ranked = [...boards.happiest, ...boards.saddest].map(u => u.userId)
+		for (const id of [1, 4, 6]) expect(ranked).not.toContain(id)
+		// …and out of /life_quality's list.
+		for (const id of [1, 2, 4, 6])
+			await createUserIfNotExists(db, id, `U${id}`, -1)
+		const listed = (await getTopLifeUsers(db, -1, now)).list.map(
+			user => user.name
+		)
+		expect(listed).toEqual(['U2'])
 	})
 })

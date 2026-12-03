@@ -1,11 +1,16 @@
 import { pollCalendar, yearStart } from '../../helpers/calendar.ts'
 import type { Database } from '../../types/index.ts'
+import { shrunkAverage } from '../database/statistics.ts'
+import { getIdiots } from '../database/user.graph.ts'
 
-/** A mate must have rated this many days, the same bar as a Wrapped type. */
+/** Both people need this many rated days: the same bar as a Wrapped type. */
 export const MATE_MIN_DAYS = 14
-/** Days in common at which closeness counts fully; fewer pull it to neutral. */
-const TRUST_DAYS = 30
-const NEUTRAL = 0.75
+/** …spread over at least this many months, so one burst of entries is not a year. */
+const MATE_MIN_MONTHS = 3
+/** Shared weeks at which moving together counts half. */
+const TRUST_WEEKS = 10
+/** Moving together needs at least this many shared weeks to count at all. */
+const MIN_WEEKS = 4
 // Telegram service accounts that post in groups on someone's behalf.
 const SERVICE_ACCOUNTS = new Set([136817688, 777000, 1087968824])
 
@@ -22,6 +27,8 @@ export type MoodMate = {
 	same: number
 	bothBad: number
 	bothGood: number
+	/** Your mate's mate is you. */
+	mutual: boolean
 }
 
 const mixOf = (ratings: Ratings) => {
@@ -29,39 +36,61 @@ const mixOf = (ratings: Ratings) => {
 	for (const value of ratings.values()) counts[value + 2]++
 	return counts
 }
-const shares = (counts: number[]) => {
-	const total = counts.reduce((a, b) => a + b, 0) || 1
-	return counts.map(n => n / total)
-}
 
-/**
- * How alike two years are, from 0 to 1. Six tenths is closeness on the days
- * both people rated (1 − the gap ÷ 4, averaged), pulled towards a neutral 0.75
- * while they share fewer than 30 days; four tenths is how alike their rating
- * mixes are, whatever the days.
- */
-export function mateScore(mine: Ratings, theirs: Ratings) {
-	let shared = 0,
-		gap = 0
-	for (const [day, value] of mine) {
-		const other = theirs.get(day)
-		if (other === undefined) continue
-		shared++
-		gap += Math.abs(value - other)
+/** Average rating per week of the year (days 1–7 are week 0), rated weeks only. */
+export function weeklyMoods(ratings: Ratings) {
+	const weeks = new Map<number, [number, number]>()
+	for (const [ordinal, value] of ratings) {
+		const week = Math.floor((ordinal - 1) / 7)
+		const [sum, count] = weeks.get(week) ?? [0, 0]
+		weeks.set(week, [sum + value, count + 1])
 	}
-	const closeness = shared ? 1 - gap / shared / 4 : NEUTRAL
-	const sync =
-		(shared * closeness + TRUST_DAYS * NEUTRAL) / (shared + TRUST_DAYS)
-	const a = shares(mixOf(mine)),
-		b = shares(mixOf(theirs))
-	const profile = 1 - a.reduce((sum, x, i) => sum + Math.abs(x - b[i]), 0) / 2
-	return { score: 0.6 * sync + 0.4 * profile, shared }
+	return new Map([...weeks].map(([week, [sum, count]]) => [week, sum / count]))
 }
 
 /**
- * The person whose year looked most like this user's, among people with a
- * name who rated at least 14 days. Anyone with a
- * rating gets a mate; null only when nobody qualifies.
+ * How much two people felt the same at the same time, roughly −1 to 1: how
+ * strongly their weekly moods rose and fell together (the correlation over the
+ * weeks both rated, trusted more the more weeks they share), minus how far
+ * apart their usual levels are (a quarter of the gap between their averages,
+ * so always +2 against always −2 costs 1).
+ */
+export function mateScore(
+	mine: Map<number, number>,
+	theirs: Map<number, number>,
+	myLevel: number,
+	theirLevel: number
+) {
+	const weeks = [...mine.keys()].filter(week => theirs.has(week))
+	let together = 0
+	if (weeks.length >= MIN_WEEKS) {
+		const a = weeks.map(week => mine.get(week) as number),
+			b = weeks.map(week => theirs.get(week) as number)
+		const meanA = a.reduce((x, y) => x + y, 0) / a.length,
+			meanB = b.reduce((x, y) => x + y, 0) / b.length
+		let cross = 0,
+			spreadA = 0,
+			spreadB = 0
+		for (let i = 0; i < a.length; i++) {
+			cross += (a[i] - meanA) * (b[i] - meanB)
+			spreadA += (a[i] - meanA) ** 2
+			spreadB += (b[i] - meanB) ** 2
+		}
+		if (spreadA && spreadB) together = cross / Math.sqrt(spreadA * spreadB)
+	}
+	const trust = weeks.length / (weeks.length + TRUST_WEEKS)
+	return {
+		score: together * trust - Math.abs(myLevel - theirLevel) / 4,
+		together,
+		weeks: weeks.length
+	}
+}
+
+/**
+ * The person who felt most like this user at the same times (see mateScore),
+ * among people with a name who rated at least 14 days across 3 months and are
+ * not idiots (see isIdiot), shown by @username when they have one. The viewer
+ * needs 14 rated days too; null when they have fewer or nobody qualifies.
  */
 export async function getMoodMate(
 	database: Database,
@@ -92,47 +121,87 @@ export async function getMoodMate(
 		people.set(user_id, ratings)
 	}
 	const mine = people.get(userId)
-	if (!mine?.size) return null
+	// Feeling the same at the same time needs enough of your own days to see.
+	if (!mine || mine.size < MATE_MIN_DAYS) return null
+	const first = pollCalendar(yearStart(year))
+	const monthOf = (ordinal: number) => first.plus({ days: ordinal - 1 }).month
 
+	// Idiots (see isIdiot) can still have a mate, but never be one.
+	const idiots = new Set(
+		(await getIdiots(database, null, now)).map(entry => entry.userId)
+	)
 	const regulars = [...people].filter(
 		([id, ratings]) =>
-			id !== userId &&
 			ratings.size >= MATE_MIN_DAYS &&
-			!SERVICE_ACCOUNTS.has(id)
+			new Set([...ratings.keys()].map(monthOf)).size >= MATE_MIN_MONTHS &&
+			!SERVICE_ACCOUNTS.has(id) &&
+			!idiots.has(id)
 	)
 	if (!regulars.length) return null
 	const ids = regulars.map(([id]) => id)
 	const named = await database
 		.selectFrom('users')
-		.select(['user_id', 'name'])
+		.select(['user_id', 'name', 'username'])
 		.where('user_id', 'in', ids)
 		.execute()
+	// People show as @username when they have one, else by first name.
 	const names = new Map(
 		named
 			.filter(row => row.name?.trim() && row.name.trim() !== 'Channel')
-			.map(row => [row.user_id, (row.name as string).trim()])
+			.map(row => [
+				row.user_id,
+				row.username ? `@${row.username}` : (row.name as string).trim()
+			])
 	)
+	const eligible = regulars.filter(([id]) => names.has(id))
 
-	let best: { id: number; score: number; shared: number } | null = null
-	for (const [id, ratings] of regulars) {
-		if (!names.has(id)) continue
-		const { score, shared } = mateScore(mine, ratings)
-		if (
-			!best ||
-			score > best.score ||
-			(score === best.score && shared > best.shared)
-		)
-			best = { id, score, shared }
+	// Usual levels are shrunk averages, as everywhere else: a few votes sit
+	// near the group's mood until there are enough of them to say otherwise.
+	let groupSum = 0
+	for (const { value } of rows) groupSum += value
+	const groupMean = rows.length ? groupSum / rows.length : 0
+	const level = (ratings: Ratings) => {
+		let sum = 0
+		for (const value of ratings.values()) sum += value
+		return shrunkAverage(sum, ratings.size, groupMean)
 	}
+	const weekly = new Map<number, Map<number, number>>()
+	const weeksOf = (id: number) => {
+		if (!weekly.has(id)) weekly.set(id, weeklyMoods(people.get(id) as Ratings))
+		return weekly.get(id) as Map<number, number>
+	}
+
+	// Anyone's mate, worked out the same way for the viewer and for their mate.
+	const pick = (who: number) => {
+		const ratings = people.get(who) as Ratings
+		const ownLevel = level(ratings)
+		let found: ({ id: number } & ReturnType<typeof mateScore>) | null = null
+		for (const [id, other] of eligible) {
+			if (id === who) continue
+			const match = mateScore(weeksOf(who), weeksOf(id), ownLevel, level(other))
+			if (
+				!found ||
+				match.score > found.score ||
+				(match.score === found.score && match.weeks > found.weeks)
+			)
+				found = { id, ...match }
+		}
+		return found
+	}
+	const best = pick(userId)
 	if (!best) return null
+	// Rare: they picked each other.
+	const mutual = pick(best.id)?.id === userId
 
 	const theirs = people.get(best.id) as Ratings
-	let same = 0,
+	let shared = 0,
+		same = 0,
 		bothBad = 0,
 		bothGood = 0
 	for (const [day, value] of mine) {
 		const other = theirs.get(day)
 		if (other === undefined) continue
+		shared++
 		if (other === value) same++
 		if (other < 0 && value < 0) bothBad++
 		if (other > 0 && value > 0) bothGood++
@@ -141,9 +210,7 @@ export async function getMoodMate(
 	let sum = 0
 	for (const [ordinal, value] of theirs) {
 		sum += value
-		months[
-			pollCalendar(yearStart(year)).plus({ days: ordinal - 1 }).month - 1
-		].push(value)
+		months[monthOf(ordinal) - 1].push(value)
 	}
 	const round = (x: number) => Math.round(x * 100) / 100
 	return {
@@ -157,10 +224,11 @@ export async function getMoodMate(
 				? round(values.reduce((a, b) => a + b, 0) / values.length)
 				: null
 		),
-		shared: best.shared,
+		shared,
 		same,
 		bothBad,
-		bothGood
+		bothGood,
+		mutual
 	}
 }
 

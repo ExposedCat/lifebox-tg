@@ -16,7 +16,13 @@ controller.chatType(['supergroup', 'group']).command('sync', async ctx => {
 		return
 	}
 
-	await createUserIfNotExists(ctx.db, target.id, target.first_name, ctx.chat.id)
+	await createUserIfNotExists(
+		ctx.db,
+		target.id,
+		target.first_name,
+		ctx.chat.id,
+		target.username ?? null
+	)
 	await ctx.reply(`Synced ${target.first_name}.`)
 })
 

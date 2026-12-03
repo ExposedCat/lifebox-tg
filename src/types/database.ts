@@ -26,6 +26,7 @@ type DatabaseSchema = {
 	users: {
 		user_id: number
 		name: string | null
+		username: string | null
 	}
 	user_groups: {
 		user_id: number

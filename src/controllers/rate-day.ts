@@ -26,7 +26,8 @@ controller.on('poll_answer', async ctx => {
 			user.first_name,
 			pollId,
 			value,
-			poll.date
+			poll.date,
+			user.username ?? null
 		)
 })
 

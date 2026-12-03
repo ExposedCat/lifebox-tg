@@ -26,6 +26,15 @@ async function migrateSchema(database: Database) {
 		.addColumn('name', 'text')
 		.execute()
 
+	const usernameColumn = await sql<{ found: number }>`
+		SELECT 1 AS found FROM pragma_table_info('users') WHERE name = 'username'
+	`.execute(database)
+	if (!usernameColumn.rows.length)
+		await database.schema
+			.alterTable('users')
+			.addColumn('username', 'text')
+			.execute()
+
 	await database.schema
 		.createTable('user_groups')
 		.ifNotExists()

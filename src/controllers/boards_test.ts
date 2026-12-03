@@ -193,9 +193,11 @@ describe('/board controller', () => {
 				{ text: 'Global', style: 'primary', callback_data: 'board:active' }
 			]
 		})
+		// Ten votes each are pulled towards everyone's pooled mood (0 here) by
+		// 30 votes' worth: ±10 / 40.
 		expect(renderedColumns[0][0].entries).toEqual([
-			{ name: 'Alice', average: 1 },
-			{ name: 'Bob', average: -1 }
+			{ name: 'Alice', average: 0.25 },
+			{ name: 'Bob', average: -0.25 }
 		])
 
 		calls.length = 0

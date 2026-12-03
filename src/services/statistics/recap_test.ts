@@ -104,15 +104,16 @@ test('board entrance follows the ranked global top ten, including both extremes'
 	const db = await connectToDb(':memory:')
 	try {
 		const now = new Date()
+		// Idiots need more than 20 days of it in a row.
 		for (let id = 1; id <= 11; id++) {
-			for (let vote = 0; vote < 10; vote++) {
+			for (let vote = 0; vote < 31; vote++) {
 				await updateUserDayRate(
 					db,
 					id,
 					'Fixture',
 					String(vote),
 					id % 2 === 0 ? -2 : 2,
-					now
+					new Date(now.getTime() - vote * 24 * 60 * 60 * 1000)
 				)
 			}
 		}
