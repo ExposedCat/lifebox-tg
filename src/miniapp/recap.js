@@ -560,7 +560,8 @@ function screen(key) {
 }
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
-let transition = null
+let transition = null,
+	cancelFinale = null
 
 function countUp(root) {
 	if (motion.matches) return
@@ -763,6 +764,8 @@ function refresh(direction = 0) {
 	$('.control').hidden = recap.keys.length === 1
 	const el = $('.slide')
 	transition?.cancel()
+	cancelFinale?.()
+	cancelFinale = null
 	$('.finale-fx')?.remove()
 	el.innerHTML = screen(recap.keys[pageIndex])
 	el.dataset.screen = recap.keys[pageIndex].replace(/\d$/, '')
@@ -794,7 +797,7 @@ function refresh(direction = 0) {
 	if (key === 'mate') paintMate(el)
 	if (key === 'rune') {
 		// The full reveal plays once; later visits open straight onto the result.
-		playFinale(el, recap, {
+		cancelFinale = playFinale(el, recap, {
 			instant: motion.matches || finaleSeen,
 			haptic,
 			snow,

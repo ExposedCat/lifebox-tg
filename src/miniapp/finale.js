@@ -262,7 +262,8 @@ function gather(canvas, recap, ms, alive, x, y) {
 /**
  * Plays the reveal into a rendered finale, or shows the result at once when
  * `instant`. Tapping the screen during the reveal skips to the result.
- * `opened` runs once the result starts to show.
+ * `opened` runs once the result starts to show. The returned function cancels
+ * the reveal when the slide is replaced.
  */
 export function playFinale(root, recap, { instant, haptic, snow, opened }) {
 	const finale = root.querySelector('.finale')
@@ -312,6 +313,10 @@ export function playFinale(root, recap, { instant, haptic, snow, opened }) {
 	}
 	let skipped = false
 	const alive = () => finale.isConnected && !skipped
+	const cancel = () => {
+		skipped = true
+		sound.cancelRise()
+	}
 
 	function open(fast) {
 		finale.classList.remove('reveal')
@@ -387,7 +392,7 @@ export function playFinale(root, recap, { instant, haptic, snow, opened }) {
 		'click',
 		() => {
 			if (!finale.classList.contains('reveal')) return
-			skipped = true
+			cancel()
 			open(true)
 		},
 		{ once: true }
@@ -473,17 +478,19 @@ export function playFinale(root, recap, { instant, haptic, snow, opened }) {
 			setTimeout(
 				() => {
 					if (!alive()) return
-					sound.play('note', 0, averagePitch(1 + i * 0.4), 0)
 					haptic('impact', 'light')
 				},
 				i * each * 1000
 			)
 		})
 		carved.classList.add('carved')
-		await wait(carve * 1000 + 350)
+		const revealAfter = carve + 0.35
+		sound.play('rise', 0, revealAfter)
+		await wait(revealAfter * 1000)
 		if (!alive()) return
-		sound.play('resolve')
+		sound.play('bloom')
 		haptic('notify', 'success')
 		open(false)
 	})()
+	return cancel
 }

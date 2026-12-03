@@ -1,6 +1,6 @@
 /**
  * "Winter night": a quiet, festive music-box loop and the recap's bell-like
- * effects. Nothing is downloaded; every sound is built from sine partials.
+ * effects, with a synthesized percussion and brass cue for the rune reveal.
  *
  * `engine(ctx)` works on any AudioContext (an OfflineAudioContext renders a
  * preview); `sound` wraps a live one behind the on/off switch.
@@ -43,20 +43,33 @@ function hall(ctx, seconds = 2.6) {
 
 export function engine(ctx) {
 	const master = ctx.createGain(),
-		limiter = ctx.createDynamicsCompressor()
+		compressor = ctx.createDynamicsCompressor(),
+		ceiling = ctx.createWaveShaper()
 	master.gain.value = 0
-	limiter.threshold.value = -12
-	limiter.knee.value = 8
-	limiter.ratio.value = 4
-	master.connect(limiter).connect(ctx.destination)
+	compressor.threshold.value = -12
+	compressor.knee.value = 8
+	compressor.ratio.value = 4
+	// Catch the reveal's brief peaks that can get through the compressor's attack.
+	ceiling.curve = Float32Array.from({ length: 2049 }, (_, i) => {
+		const sample = (i - 1024) / 1024,
+			excess = Math.abs(sample) - 0.68
+		return excess <= 0
+			? sample
+			: Math.sign(sample) * (0.68 + 0.19 * Math.tanh(excess / 0.19))
+	})
+	ceiling.oversample = '2x'
+	master.connect(compressor).connect(ceiling).connect(ctx.destination)
 	const reverb = ctx.createConvolver(),
 		wet = ctx.createGain()
 	reverb.buffer = hall(ctx)
 	wet.gain.value = 0.55
 	reverb.connect(wet).connect(master)
+	const music = ctx.createGain()
+	out(music, 0.45)
 	let mood = 0,
 		previous = 81,
-		chord = CHORDS[0]
+		chord = CHORDS[0],
+		riser = null
 
 	/** Sends a voice to the mix, part of it through the hall. */
 	function out(node, send) {
@@ -66,13 +79,23 @@ export function engine(ctx) {
 		g.gain.value = send
 		node.connect(g).connect(reverb)
 	}
-	function partials(at, frequency, list, { gain, pan = 0, send = 0.45 }) {
+	function panVoice(pan) {
 		// Older WebKit has no stereo panner; play those voices centred.
 		const panner = ctx.createStereoPanner
 			? ctx.createStereoPanner()
 			: ctx.createGain()
 		if (panner.pan) panner.pan.value = pan
-		out(panner, send)
+		return panner
+	}
+	function partials(
+		at,
+		frequency,
+		list,
+		{ gain, pan = 0, send = 0.45, background = false }
+	) {
+		const panner = panVoice(pan)
+		if (background) panner.connect(music)
+		else out(panner, send)
 		for (const [ratio, level, decay] of list) {
 			const o = ctx.createOscillator(),
 				g = ctx.createGain()
@@ -105,7 +128,7 @@ export function engine(ctx) {
 	const tine = (
 		at,
 		f,
-		{ gain = 0.03, decay = 1.4, pan = 0, send = 0.5 } = {}
+		{ gain = 0.03, decay = 1.4, pan = 0, send = 0.5, background = false } = {}
 	) =>
 		partials(
 			at,
@@ -115,10 +138,13 @@ export function engine(ctx) {
 				[3, 0.16, decay * 0.3],
 				[5.4, 0.05, decay * 0.12]
 			],
-			{ gain, pan, send }
+			{ gain, pan, send, background }
 		)
 	/** Sleigh bells: a quick shake of tiny high pings. */
-	function jingle(at, { count = 9, spread = 0.16, gain = 0.012 } = {}) {
+	function jingle(
+		at,
+		{ count = 9, spread = 0.16, gain = 0.012, background = false } = {}
+	) {
 		for (let i = 0; i < count; i++)
 			partials(
 				at + Math.random() * spread,
@@ -127,8 +153,83 @@ export function engine(ctx) {
 					[1, 1, 0.09 + Math.random() * 0.08],
 					[1.47, 0.6, 0.06]
 				],
-				{ gain, pan: Math.random() * 1.2 - 0.6, send: 0.3 }
+				{ gain, pan: Math.random() * 1.2 - 0.6, send: 0.3, background }
 			)
+	}
+	/** White noise for `seconds`, for the hiss, thud and crash of the reveal. */
+	function noise(seconds) {
+		const length = Math.ceil(ctx.sampleRate * seconds),
+			buffer = ctx.createBuffer(1, length, ctx.sampleRate),
+			data = buffer.getChannelData(0)
+		for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1
+		const source = ctx.createBufferSource()
+		source.buffer = buffer
+		return source
+	}
+	/** A pitched drum body. The fast drop keeps the attack audible on phones. */
+	function drum(at, destination, { pitch, gain, decay }) {
+		const body = ctx.createOscillator(),
+			envelope = ctx.createGain()
+		body.type = 'triangle'
+		body.frequency.setValueAtTime(pitch, at)
+		body.frequency.exponentialRampToValueAtTime(pitch * 0.46, at + 0.07)
+		envelope.gain.setValueAtTime(0, at)
+		envelope.gain.linearRampToValueAtTime(gain, at + 0.005)
+		envelope.gain.exponentialRampToValueAtTime(1e-4, at + decay)
+		body.connect(envelope).connect(destination)
+		body.start(at)
+		body.stop(at + decay)
+	}
+	function noiseHit(at, destination, { type, frequency, gain, decay }) {
+		const source = noise(decay),
+			filter = ctx.createBiquadFilter(),
+			envelope = ctx.createGain()
+		filter.type = type
+		filter.frequency.value = frequency
+		envelope.gain.setValueAtTime(0, at)
+		envelope.gain.linearRampToValueAtTime(gain, at + 0.004)
+		envelope.gain.exponentialRampToValueAtTime(1e-4, at + decay)
+		source.connect(filter).connect(envelope).connect(destination)
+		source.start(at)
+	}
+	function brass(at, notes, { gain, decay }) {
+		const filter = ctx.createBiquadFilter(),
+			envelope = ctx.createGain()
+		filter.type = 'lowpass'
+		filter.frequency.setValueAtTime(3800, at)
+		filter.frequency.exponentialRampToValueAtTime(1900, at + 0.16)
+		filter.frequency.exponentialRampToValueAtTime(650, at + decay)
+		envelope.gain.setValueAtTime(0, at)
+		envelope.gain.linearRampToValueAtTime(gain, at + 0.016)
+		envelope.gain.exponentialRampToValueAtTime(gain * 0.42, at + 0.23)
+		envelope.gain.exponentialRampToValueAtTime(1e-4, at + decay)
+		filter.connect(envelope)
+		out(envelope, 0.75)
+		for (const [i, note] of notes.entries()) {
+			for (const cents of [-7, 7]) {
+				const horn = ctx.createOscillator(),
+					panner = panVoice(Math.sign(cents) * (i === 0 ? 0.12 : 0.66))
+				horn.type = i === 0 ? 'triangle' : 'sawtooth'
+				horn.frequency.value = midi(note)
+				horn.detune.value = cents
+				horn.connect(panner).connect(filter)
+				horn.start(at)
+				horn.stop(at + decay)
+			}
+		}
+	}
+	function cancelRise(at) {
+		if (!riser) return
+		const level = riser.gain,
+			cueVolume = level.value,
+			musicVolume = music.gain.value
+		level.cancelScheduledValues(at)
+		level.setValueAtTime(cueVolume, at)
+		level.linearRampToValueAtTime(0, at + 0.045)
+		riser = null
+		music.gain.cancelScheduledValues(at)
+		music.gain.setValueAtTime(musicVolume, at)
+		music.gain.linearRampToValueAtTime(1, at + 0.18)
 	}
 	/** A soft sine pad under each bar: the root low, the chord above. */
 	function pad(at, tones) {
@@ -143,7 +244,7 @@ export function engine(ctx) {
 			g.gain.setValueAtTime(level, at + BAR - 0.4)
 			g.gain.linearRampToValueAtTime(0, at + BAR + 0.5)
 			o.connect(g)
-			out(g, 0.4)
+			g.connect(music)
 			o.start(at)
 			o.stop(at + BAR + 0.6)
 		}
@@ -180,12 +281,13 @@ export function engine(ctx) {
 				previous = step ? near[Math.random() < 0.7 ? 0 : 1][1] : tones.at(-1)
 				tine(at + step * eighth + (step % 2) * 0.012, midi(previous), {
 					gain: step ? 0.026 : 0.034,
-					pan: Math.random() * 0.8 - 0.4
+					pan: Math.random() * 0.8 - 0.4,
+					background: true
 				})
 			}
 			// Now and then, a little sleigh-bell shimmer on a downbeat.
 			if (index % 4 === 3 && Math.random() < 0.6)
-				jingle(at + BAR * 0.5, { count: 6, gain: 0.006 })
+				jingle(at + BAR * 0.5, { count: 6, gain: 0.006, background: true })
 		},
 		/** A screen change: a sleigh-bell shake and two tines heading the swipe's way. */
 		turn(at, direction = 1) {
@@ -259,6 +361,101 @@ export function engine(ctx) {
 			)
 			bell(at, midi(50), { gain: 0.03, decay: 3.6 })
 			jingle(at + 0.05, { count: 12, spread: 0.3, gain: 0.01 })
+		},
+		/** A drum roll and climbing strings run out just before the reveal. */
+		rise(at, seconds) {
+			cancelRise(at)
+			const end = at + seconds,
+				breakAt = end - 0.075,
+				cue = ctx.createGain()
+			riser = cue
+			cue.gain.setValueAtTime(1, at)
+			cue.gain.setValueAtTime(1, breakAt - 0.028)
+			cue.gain.linearRampToValueAtTime(0, breakAt)
+			out(cue, 0)
+			music.gain.cancelScheduledValues(at)
+			music.gain.setValueAtTime(music.gain.value, at)
+			music.gain.linearRampToValueAtTime(0.12, at + 0.24)
+			music.gain.linearRampToValueAtTime(0, breakAt)
+			music.gain.setValueAtTime(0, end + 0.32)
+			music.gain.linearRampToValueAtTime(1, end + 2.4)
+
+			for (const [i, step] of [
+				0, 0.25, 0.44, 0.59, 0.71, 0.8, 0.87, 0.926, 0.975
+			].entries()) {
+				const beat = at + step * (breakAt - at)
+				drum(beat, cue, {
+					pitch: 138 + step * 70 + (i % 2) * 25,
+					gain: 0.075 + step * 0.09,
+					decay: 0.2
+				})
+				noiseHit(beat, cue, {
+					type: 'bandpass',
+					frequency: 1250 + step * 1300,
+					gain: 0.06 + step * 0.13,
+					decay: 0.14
+				})
+			}
+
+			const strings = ctx.createBiquadFilter(),
+				swell = ctx.createGain()
+			strings.type = 'lowpass'
+			strings.frequency.setValueAtTime(230, at)
+			strings.frequency.exponentialRampToValueAtTime(3100, breakAt)
+			swell.gain.setValueAtTime(0, at)
+			swell.gain.linearRampToValueAtTime(0.012, at + 0.2)
+			swell.gain.linearRampToValueAtTime(0.035, at + seconds * 0.55)
+			swell.gain.linearRampToValueAtTime(0.063, breakAt)
+			strings.connect(swell).connect(cue)
+			// The close A and B-flat voices tighten as the strings climb.
+			for (const [i, note] of [45, 57, 58, 64].entries()) {
+				const string = ctx.createOscillator(),
+					panner = panVoice((i - 1.5) * 0.39)
+				string.type = 'sawtooth'
+				string.frequency.setValueAtTime(midi(note), at)
+				string.frequency.exponentialRampToValueAtTime(midi(note + 7), breakAt)
+				string.connect(panner).connect(strings)
+				string.start(at)
+				string.stop(breakAt)
+			}
+			const air = noise(breakAt - at),
+				sweep = ctx.createBiquadFilter(),
+				airGain = ctx.createGain()
+			sweep.type = 'bandpass'
+			sweep.Q.value = 0.85
+			sweep.frequency.setValueAtTime(480, at)
+			sweep.frequency.exponentialRampToValueAtTime(5200, breakAt)
+			airGain.gain.setValueAtTime(0, at)
+			airGain.gain.linearRampToValueAtTime(0.045, at + seconds * 0.55)
+			airGain.gain.linearRampToValueAtTime(0.2, breakAt)
+			air.connect(sweep).connect(airGain).connect(cue)
+			air.start(at)
+		},
+		cancelRise,
+		/** A single full-band hit on the reveal, then a short brass answer. */
+		bloom(at) {
+			riser = null
+			const impact = ctx.createGain()
+			impact.gain.value = 0.64
+			out(impact, 0.65)
+			drum(at, impact, { pitch: 106, gain: 0.36, decay: 1.1 })
+			drum(at, impact, { pitch: 220, gain: 0.23, decay: 0.36 })
+			noiseHit(at, impact, {
+				type: 'bandpass',
+				frequency: 1700,
+				gain: 0.42,
+				decay: 0.32
+			})
+			noiseHit(at, impact, {
+				type: 'highpass',
+				frequency: 3200,
+				gain: 0.18,
+				decay: 1.85
+			})
+			brass(at, [50, 57, 62, 66, 69, 74, 78], { gain: 0.108, decay: 2.45 })
+			brass(at + 0.39, [57, 66, 74, 81], { gain: 0.075, decay: 0.75 })
+			brass(at + 0.72, [50, 69, 78, 86], { gain: 0.095, decay: 2.3 })
+			bell(at + 0.73, midi(86), { gain: 0.035, decay: 3.2, send: 0.75 })
 		}
 	}
 }
@@ -306,6 +503,7 @@ function stop() {
 	clearInterval(loop)
 	keepAlive?.pause()
 	if (!ctx) return
+	voices.cancelRise(ctx.currentTime)
 	voices.fade(ctx.currentTime, 0, 0.6)
 	setTimeout(() => on || ctx.suspend(), 700)
 }
@@ -409,6 +607,9 @@ export const sound = {
 	play(name, delay = 0, ...args) {
 		if (on && ctx?.state === 'running')
 			voices[name](ctx.currentTime + delay, ...args)
+	},
+	cancelRise() {
+		if (ctx) voices.cancelRise(ctx.currentTime)
 	}
 }
 
@@ -417,6 +618,7 @@ document.addEventListener('visibilitychange', () => {
 	if (document.hidden) {
 		clearInterval(loop)
 		keepAlive?.pause()
+		voices.cancelRise(ctx.currentTime)
 		ctx.suspend()
 	} else {
 		keepAlive?.play().catch(() => undefined)
