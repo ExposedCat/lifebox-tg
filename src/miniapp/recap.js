@@ -815,11 +815,11 @@ function smoothRuns(values, x, y, reverse = false) {
 /** Twin Aurora Rhythm: smooth dual curves + seamless luminous connecting ribbon. */
 function mateMonths(mine, theirs) {
 	const W = 360,
-		H = 224,
+		H = 180,
 		pl = 22,
 		pr = 22,
-		pt = 16,
-		pb = 32
+		pt = 14,
+		pb = 28
 	const valid = [...mine, ...theirs].filter(v => v !== null)
 	const lo = Math.min(-0.9, ...valid) - 0.15,
 		hi = Math.max(0.9, ...valid) + 0.15
