@@ -2,8 +2,16 @@ import type { Database } from '../../types/index.ts'
 import { storedPhotoUrl } from '../statistics/mood-mate.ts'
 
 type Avatar = { body: ArrayBuffer; type: string }
-const DAY = 864e5
-const cache = new Map<number, { at: number; avatar: Avatar | null }>()
+const PHOTO_TTL = 864e5
+const MISSING_TTL = 5 * 60e3
+const cache = new Map<
+	number,
+	{
+		url: string | null
+		expires: number
+		avatar: Promise<Avatar | null>
+	}
+>()
 
 async function download(url: string): Promise<Avatar | null> {
 	const response = await fetch(url, { signal: AbortSignal.timeout(8000) })
@@ -13,53 +21,59 @@ async function download(url: string): Promise<Avatar | null> {
 }
 
 async function fromBot(token: string, userId: number) {
-	const api = async (method: string, query: Record<string, string>) => {
+	const api = async <T>(method: string, query: Record<string, string>) => {
 		const response = await fetch(
 			`https://api.telegram.org/bot${token}/${method}?${new URLSearchParams(query)}`,
 			{ signal: AbortSignal.timeout(8000) }
 		)
-		const data = (await response.json()) as { ok: boolean; result?: never }
-		return data.ok ? data.result : null
+		if (!response.ok) return null
+		const data = (await response.json()) as { ok: boolean; result?: T }
+		return data.ok ? (data.result ?? null) : null
 	}
-	const photos = (await api('getUserProfilePhotos', {
-		user_id: String(userId),
-		limit: '1'
-	})) as { photos: { file_id: string; width: number }[][] } | null
+	const photos = await api<{ photos: { file_id: string; width: number }[][] }>(
+		'getUserProfilePhotos',
+		{
+			user_id: String(userId),
+			limit: '1'
+		}
+	)
 	const sizes = photos?.photos[0]
 	if (!sizes?.length) return null
 	// The smallest size that still looks sharp at 2× on a phone.
-	const size =
-		[...sizes].sort((a, b) => a.width - b.width).find(s => s.width >= 160) ??
-		sizes[sizes.length - 1]
-	const file = (await api('getFile', { file_id: size.file_id })) as {
-		file_path?: string
-	} | null
+	const ordered = sizes.toSorted((a, b) => a.width - b.width)
+	const size = ordered.find(s => s.width >= 160) ?? ordered[ordered.length - 1]
+	const file = await api<{ file_path?: string }>('getFile', {
+		file_id: size.file_id
+	})
 	return file?.file_path
 		? download(`https://api.telegram.org/file/bot${token}/${file.file_path}`)
 		: null
 }
 
-/**
- * A user's profile photo: the link they shared when opening the mini app, or
- * the bot's view of their profile. Null when neither is available, e.g. the
- * bot has never met them or their privacy settings hide the photo. Cached for
- * a day either way.
- */
+async function loadAvatar(token: string, userId: number, url: string | null) {
+	const shared = url ? await download(url).catch(() => null) : null
+	if (shared && !shared.type.startsWith('image/svg+xml')) return shared
+	// Telegram can provide an SVG placeholder even when the bot can see a photo.
+	return (await fromBot(token, userId).catch(() => null)) ?? shared
+}
+
+/** Uses the current or remembered Telegram link and the bot's profile access. */
 export async function userAvatar(
 	database: Database,
 	token: string,
-	userId: number
+	userId: number,
+	photoUrl: string | null = null
 ): Promise<Avatar | null> {
+	const url = photoUrl ?? (await storedPhotoUrl(database, userId))
 	const hit = cache.get(userId)
-	if (hit && Date.now() - hit.at < DAY) return hit.avatar
-	let avatar: Avatar | null = null
-	try {
-		const stored = await storedPhotoUrl(database, userId)
-		avatar =
-			(stored ? await download(stored) : null) ?? (await fromBot(token, userId))
-	} catch {
-		avatar = null
+	if (hit?.url === url && hit.expires > Date.now()) return hit.avatar
+	const entry = {
+		url,
+		expires: Infinity,
+		avatar: loadAvatar(token, userId, url)
 	}
-	cache.set(userId, { at: Date.now(), avatar })
+	cache.set(userId, entry)
+	const avatar = await entry.avatar
+	entry.expires = Date.now() + (avatar ? PHOTO_TTL : MISSING_TTL)
 	return avatar
 }

@@ -3,8 +3,10 @@ import type { Database } from '../../types/index.ts'
 import { shrunkAverage } from '../database/statistics.ts'
 import { getIdiots } from '../database/user.graph.ts'
 
-/** Both people need this many rated days: the same bar as a Wrapped type. */
+/** The viewer needs this many rated days: the same bar as a Wrapped type. */
 export const MATE_MIN_DAYS = 14
+/** Being someone else's mate needs at least a month of rated days… */
+export const MATE_TARGET_MIN_DAYS = 30
 /** …spread over at least this many months, so one burst of entries is not a year. */
 const MATE_MIN_MONTHS = 3
 /** Shared weeks at which moving together counts half. */
@@ -88,9 +90,9 @@ export function mateScore(
 
 /**
  * The person who felt most like this user at the same times (see mateScore),
- * among people with a name who rated at least 14 days across 3 months and are
+ * among people with a name who rated at least 30 days across 3 months and are
  * not idiots (see isIdiot), shown by @username when they have one. The viewer
- * needs 14 rated days too; null when they have fewer or nobody qualifies.
+ * needs 14 rated days; null when they have fewer or nobody qualifies.
  */
 export async function getMoodMate(
 	database: Database,
@@ -132,7 +134,7 @@ export async function getMoodMate(
 	)
 	const regulars = [...people].filter(
 		([id, ratings]) =>
-			ratings.size >= MATE_MIN_DAYS &&
+			ratings.size >= MATE_TARGET_MIN_DAYS &&
 			new Set([...ratings.keys()].map(monthOf)).size >= MATE_MIN_MONTHS &&
 			!SERVICE_ACCOUNTS.has(id) &&
 			!idiots.has(id)

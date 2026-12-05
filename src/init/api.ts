@@ -42,7 +42,9 @@ export function startApi(database: Database, port: number, token: string) {
 					headers: { ...headers, 'Content-Type': file.type }
 				})
 			}
-			if (!['/api/recap', '/api/mate-photo'].includes(path))
+			if (
+				!['/api/recap', '/api/viewer-photo', '/api/mate-photo'].includes(path)
+			)
 				return new Response(null, { status: 404, headers })
 			if (request.method !== 'POST')
 				return new Response(null, {
@@ -54,15 +56,20 @@ export function startApi(database: Database, port: number, token: string) {
 			const userId = profile.id
 			const now = new Date()
 			try {
-				if (path === '/api/mate-photo') {
-					const mate = await getMoodMate(
-						database,
-						userId,
-						wrappedYear(now),
-						now
-					)
-					const avatar =
-						mate && (await userAvatar(database, token, mate.userId))
+				if (path !== '/api/recap') {
+					const own = path === '/api/viewer-photo'
+					const owner = own
+						? userId
+						: (await getMoodMate(database, userId, wrappedYear(now), now))
+								?.userId
+					const avatar = owner
+						? await userAvatar(
+								database,
+								token,
+								owner,
+								own ? profile.photoUrl : null
+							)
+						: null
 					if (!avatar) return new Response(null, { status: 404, headers })
 					return new Response(avatar.body, {
 						headers: { ...headers, 'Content-Type': avatar.type }

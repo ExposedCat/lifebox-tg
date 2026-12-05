@@ -1,9 +1,9 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import { connectToDb } from '../../init/database.ts'
 import { updateUserDayRate } from '../database/user.crud.ts'
 import { getMoodMate, mateScore } from './mood-mate.ts'
 
-// Every fifth day, so 20 ratings span four months.
+// Every fifth day, so 30 ratings span five months.
 const day = (i: number) => new Date(Date.UTC(2025, 0, 1 + i * 5, 12))
 async function rate(
 	db: Awaited<ReturnType<typeof connectToDb>>,
@@ -50,7 +50,7 @@ test('the Mood Mate moved with you; casual raters get none and nameless people a
 	const db = await connectToDb(':memory:')
 	try {
 		const now = new Date('2025-12-01T12:00:00Z')
-		const mine = Array.from({ length: 20 }, (_, i) => [0, 1, -1, 0][i % 4])
+		const mine = Array.from({ length: 32 }, (_, i) => [0, 1, -1, 0][i % 4])
 		await rate(db, 1, 'Me', mine)
 		await rate(db, 2, 'Twin', mine)
 		await rate(
@@ -64,10 +64,10 @@ test('the Mood Mate moved with you; casual raters get none and nameless people a
 		await rate(db, 6, 'Channel', mine)
 		const mate = await getMoodMate(db, 1, 2025, now)
 		expect(mate?.name).toBe('Twin')
-		expect(mate?.shared).toBe(20)
-		expect(mate?.same).toBe(20)
-		expect(mate?.bothBad).toBe(5)
-		expect(mate?.mix).toEqual([0, 5, 10, 5, 0])
+		expect(mate?.shared).toBe(32)
+		expect(mate?.same).toBe(32)
+		expect(mate?.bothBad).toBe(8)
+		expect(mate?.mix).toEqual([0, 8, 16, 8, 0])
 		expect(mate?.monthly[0]).toBe(0)
 		// Twin's mate is Me too: rare.
 		expect(mate?.mutual).toBe(true)
@@ -109,13 +109,13 @@ test('idiots get a mate but are never one', async () => {
 	}
 })
 
-test('a mate needs ratings spread over three months', async () => {
+test('a mate needs ratings spread over three months and at least 30 days', async () => {
 	const db = await connectToDb(':memory:')
 	try {
 		const now = new Date('2025-12-01T12:00:00Z')
-		const mine = Array.from({ length: 20 }, (_, i) => [0, 1, -1, 0][i % 4])
+		const mine = Array.from({ length: 32 }, (_, i) => [0, 1, -1, 0][i % 4])
 		await rate(db, 1, 'Me', mine)
-		// A perfect twin, but all in one January burst.
+		// A perfect twin, but all in one January–February burst.
 		for (const [i, value] of mine.entries())
 			await updateUserDayRate(
 				db,
@@ -125,6 +125,8 @@ test('a mate needs ratings spread over three months', async () => {
 				value,
 				new Date(Date.UTC(2025, 0, 1 + i, 12))
 			)
+		// Another perfect twin spread across 4 months, but under 30 days.
+		await rate(db, 4, 'Brief', mine.slice(0, 20))
 		await rate(
 			db,
 			3,
@@ -132,6 +134,10 @@ test('a mate needs ratings spread over three months', async () => {
 			mine.map(v => (v < 0 ? 0 : v))
 		)
 		expect((await getMoodMate(db, 1, 2025, now))?.name).toBe('Steady')
+		// Brief still gets a mate, just cannot be picked as one.
+		const briefMate = await getMoodMate(db, 4, 2025, now)
+		expect(briefMate?.name).toBe('Me')
+		expect(briefMate?.mutual).toBe(false)
 	} finally {
 		await db.destroy()
 	}
@@ -141,7 +147,7 @@ test('a mate with a username shows as @username', async () => {
 	const db = await connectToDb(':memory:')
 	try {
 		const now = new Date('2025-12-01T12:00:00Z')
-		const mine = Array.from({ length: 20 }, (_, i) => [0, 1, -1, 0][i % 4])
+		const mine = Array.from({ length: 32 }, (_, i) => [0, 1, -1, 0][i % 4])
 		await rate(db, 1, 'Me', mine)
 		await rate(db, 2, 'Twin', mine, 'twin_handle')
 		expect((await getMoodMate(db, 1, 2025, now))?.name).toBe('@twin_handle')
@@ -153,7 +159,7 @@ test('a mate with a username shows as @username', async () => {
 	}
 })
 
-test('the recap API sends the mate without their id and remembers the viewer’s photo', async () => {
+test('the recap API remembers shared photos and serves both avatars through signed requests', async () => {
 	const { createHmac } = await import('node:crypto')
 	const { startApi } = await import('../../init/api.ts')
 	const { setSystemTime } = await import('bun:test')
@@ -162,7 +168,7 @@ test('the recap API sends the mate without their id and remembers the viewer’s
 	const server = startApi(db, 0, token)
 	try {
 		setSystemTime(new Date('2025-12-01T12:00:00Z'))
-		const mine = Array.from({ length: 20 }, (_, i) => [0, 1, -1, 0][i % 4])
+		const mine = Array.from({ length: 32 }, (_, i) => [0, 1, -1, 0][i % 4])
 		await rate(db, 1, 'Me', mine)
 		await rate(db, 2, 'Twin', mine)
 		const sign = (user: object) => {
@@ -204,6 +210,69 @@ test('the recap API sends the mate without their id and remembers the viewer’s
 				.where('user_id', '=', 2)
 				.executeTakeFirst()
 		).toBeUndefined()
+
+		const expired = 'https://t.me/i/userpic/320/expired.jpg'
+		await fetch(new URL('/api/recap', server.url), {
+			method: 'POST',
+			body: sign({ id: 2, photo_url: expired })
+		})
+		const realFetch = globalThis.fetch
+		const upstream = spyOn(globalThis, 'fetch').mockImplementation(
+			Object.assign(
+				async (...[input, init]: Parameters<typeof fetch>) => {
+					const url = new URL(
+						input instanceof Request ? input.url : String(input)
+					)
+					if (url.href === photo)
+						return new Response('shared JPEG', {
+							headers: { 'Content-Type': 'image/jpeg' }
+						})
+					if (url.href === expired) throw new Error('Photo host timed out')
+					if (url.hostname !== 'api.telegram.org') return realFetch(input, init)
+					if (url.pathname.endsWith('/getUserProfilePhotos')) {
+						const id = url.searchParams.get('user_id')
+						return Response.json({
+							ok: true,
+							result: { photos: [[{ file_id: id, width: 160 }]] }
+						})
+					}
+					if (url.pathname.endsWith('/getFile'))
+						return Response.json({
+							ok: true,
+							result: {
+								file_path: `photos/${url.searchParams.get('file_id')}.jpg`
+							}
+						})
+					return new Response(url.pathname.split('/').at(-1), {
+						headers: { 'Content-Type': 'image/jpeg' }
+					})
+				},
+				{ preconnect: realFetch.preconnect }
+			)
+		)
+		try {
+			const requestPhoto = (path: string, body: string) =>
+				fetch(new URL(`/api/${path}-photo`, server.url), {
+					method: 'POST',
+					body
+				})
+			const unauthorised = await requestPhoto('viewer', 'user={"id":1}')
+			expect(unauthorised.status).toBe(401)
+			const viewer = await requestPhoto(
+				'viewer',
+				sign({ id: 1, photo_url: photo })
+			)
+			expect(viewer.headers.get('Content-Type')).toBe('image/jpeg')
+			expect(await viewer.text()).toBe('shared JPEG')
+			const mate = await requestPhoto('mate', sign({ id: 1, photo_url: photo }))
+			expect(mate.headers.get('Content-Type')).toBe('image/jpeg')
+			expect(await mate.text()).toBe('2.jpg')
+			const unshared = await requestPhoto('viewer', sign({ id: 3 }))
+			expect(unshared.status).toBe(200)
+			expect(await unshared.text()).toBe('3.jpg')
+		} finally {
+			upstream.mockRestore()
+		}
 	} finally {
 		setSystemTime()
 		await server.stop(true)
