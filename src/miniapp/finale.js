@@ -1,7 +1,7 @@
 /**
- * The Type / Rune screen: calm, cohesive reveal — the rune carves smoothly in
- * the center while four radial quadrant arcs fill to the exact Mood / Kept /
- * Steady / Bounce scores so every user's shape is immediately distinct.
+ * The Type / Rune screen: gathers all of the year's rated days into a central
+ * singularity spiral ("black hole"), then blooms cleanly into the carved rune
+ * surrounded by four radial quadrant arcs (Mood, Kept, Steady, Bounce).
  */
 import { palette, sum } from './metrics.js'
 import { sound } from './sound.js'
@@ -71,6 +71,7 @@ const monthShort = new Intl.DateTimeFormat('en-US', {
 	timeZone: 'UTC'
 })
 const mean = values => (values.length ? sum(values) / values.length : null)
+const wait = ms => new Promise(done => setTimeout(done, ms))
 
 function summaryFacts(recap) {
 	const items = [[recap.counts[3] + recap.counts[4], 'Good days']]
@@ -186,6 +187,74 @@ function drawMiniAurora(canvas, days) {
 	}
 }
 
+/** The year's rated days, each a luminous dot in its colour, spiral into (x, y). */
+function gather(canvas, recap, ms, alive, x, y) {
+	const ctx = canvas.getContext('2d')
+	const begin = () => sound.play('leadIn', 0, ms / 1000)
+	if (!ctx) {
+		begin()
+		return wait(ms)
+	}
+	const ratio = Math.min(2, devicePixelRatio || 1),
+		w = canvas.clientWidth,
+		h = canvas.clientHeight
+	canvas.width = w * ratio
+	canvas.height = h * ratio
+	ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+	const n = recap.values.length,
+		reach = Math.min(w, h) * 0.48
+	const dots = recap.values.map((v, i) => ({
+		a: i * 2.39996,
+		r: 32 + Math.sqrt(i / n) * reach,
+		color: palette[v + 2],
+		size: 1.5 + Math.random() * 1.7,
+		lag: Math.random()
+	}))
+	let start = null
+	return new Promise(done => {
+		const frame = now => {
+			if (!alive()) {
+				ctx.clearRect(0, 0, w, h)
+				return done()
+			}
+			if (start === null) {
+				start = now
+				begin()
+			}
+			const t = Math.min(1, (now - start) / ms)
+			ctx.clearRect(0, 0, w, h)
+			ctx.globalCompositeOperation = 'lighter'
+			for (const d of dots) {
+				const pull = Math.max(0, Math.min(1, (t - d.lag * 0.24) / 0.76)),
+					e = pull * pull * (3 - 2 * pull),
+					r = d.r * (1 - e) + 6 * e,
+					a = d.a + t * 3.4 + e * 2.6
+				ctx.globalAlpha =
+					Math.max(0, Math.min(1, t * 6 - d.lag * 2)) *
+					(1 - Math.max(0, (t - 0.84) / 0.16))
+				ctx.fillStyle = d.color
+				ctx.shadowColor = d.color
+				ctx.shadowBlur = 9
+				ctx.beginPath()
+				ctx.arc(
+					x + r * Math.cos(a),
+					y + r * Math.sin(a),
+					d.size * (1 - e * 0.45),
+					0,
+					Math.PI * 2
+				)
+				ctx.fill()
+			}
+			if (t < 1) requestAnimationFrame(frame)
+			else {
+				ctx.clearRect(0, 0, w, h)
+				done()
+			}
+		}
+		requestAnimationFrame(frame)
+	})
+}
+
 export function finaleScreen(recap) {
 	const rune = RUNES[recap.rune.key],
 		{ score, parts } = recap.rune
@@ -214,6 +283,7 @@ export function finaleScreen(recap) {
 				${qItem(QUADRANTS[3], 'left')}
 				${qItem(QUADRANTS[2], 'right')}
 			</div>
+			<p class="gather-status" aria-hidden="true"></p>
 		</div>
 		<div class="rune-foot">
 			<canvas class="mini-aurora" aria-hidden="true"></canvas>
@@ -230,8 +300,10 @@ export function playFinale(root, recap, { instant, haptic, snow, opened }) {
 	const finale = root.querySelector('.finale')
 	if (!finale) return
 	const rune = RUNES[recap.rune.key],
+		ring = finale.querySelector('.rune-ring'),
 		carved = finale.querySelector('.rune'),
 		paths = [...carved.querySelectorAll('path')],
+		status = finale.querySelector('.gather-status'),
 		mini = finale.querySelector('.mini-aurora')
 
 	drawMiniAurora(mini, recap.days)
@@ -247,48 +319,51 @@ export function playFinale(root, recap, { instant, haptic, snow, opened }) {
 	fx.style.setProperty('--c1', rune.colors[0])
 	fx.style.setProperty('--c2', rune.colors[1])
 	fx.style.setProperty('--c3', rune.colors[2])
-	fx.innerHTML = '<div class="veil"></div>'
+	fx.innerHTML =
+		'<div class="veil"></div><div class="bloom"></div><canvas class="gather"></canvas>'
 	root.before(fx)
 
-	let alive = true
+	let skipped = false
+	const alive = () => finale.isConnected && !skipped
 	const cancel = () => {
-		alive = false
+		skipped = true
 		window.removeEventListener('resize', onResize)
+		sound.cancelRise()
 	}
 
 	const number = finale.querySelector('[data-score]'),
 		target = Number(number.dataset.score)
 
-	if (instant) {
-		finale.classList.add('open', 'fast')
-		fx.classList.add('open')
-		carved.classList.add('carved')
-		number.textContent = String(target)
-		opened?.()
-		return cancel
-	}
-
-	// Calm, unified entrance: rune carves stroke-by-stroke while the 4 quadrant arcs fill.
-	const carveDur = 0.85,
-		each = carveDur / Math.max(1, paths.length)
-	carved.style.setProperty('--d', `${Math.max(0.4, each)}s`)
-	paths.forEach((p, i) => {
-		p.style.transitionDelay = `${(0.12 + i * each * 0.7).toFixed(2)}s`
-	})
-	number.textContent = '0'
-
-	requestAnimationFrame(() => {
-		if (!alive || !finale.isConnected) return
+	function reveal(fast) {
+		finale.classList.remove('gathering')
+		status.style.opacity = '0'
+		const carveDur = 0.85,
+			each = carveDur / Math.max(1, paths.length)
+		carved.style.setProperty('--d', `${Math.max(0.4, each)}s`)
+		paths.forEach((p, i) => {
+			p.style.transitionDelay = fast
+				? '0s'
+				: `${(0.1 + i * each * 0.65).toFixed(2)}s`
+		})
 		finale.classList.add('open')
 		fx.classList.add('open')
+		if (fast) {
+			finale.classList.add('fast')
+			fx.classList.add('fast')
+			carved.classList.add('carved')
+			number.textContent = String(target)
+			opened?.()
+			return
+		}
 		carved.classList.add('carved')
 		sound.play('bloom')
+		haptic('notify', 'success')
 		opened?.()
-		snow.fall(6, 12)
+		snow.fall(6, 14)
 		const start = performance.now()
 		let ticked = 0
 		const step = now => {
-			if (!alive || !finale.isConnected) return
+			if (!finale.isConnected) return
 			const t = Math.max(0, Math.min(1, (now - start) / 1100)),
 				shown = String(Math.round(target * (1 - (1 - t) ** 3)))
 			if (shown !== number.textContent && now - ticked > 65) {
@@ -303,7 +378,42 @@ export function playFinale(root, recap, { instant, haptic, snow, opened }) {
 			}
 		}
 		requestAnimationFrame(step)
-	})
+	}
+
+	if (instant) {
+		reveal(true)
+		return cancel
+	}
+
+	// Place singularity directly over the rune ring center.
+	const screen = device.getBoundingClientRect(),
+		targetRect = ring.getBoundingClientRect()
+	const cx = targetRect.left + targetRect.width / 2 - screen.left,
+		cy = targetRect.top + targetRect.height / 2 - screen.top
+	fx.style.setProperty('--x', `${cx}px`)
+	fx.style.setProperty('--y', `${cy}px`)
+
+	number.textContent = '0'
+	finale.classList.add('gathering')
+	status.textContent = `Gathering ${recap.values.length} days`
+	status.style.opacity = '1'
+
+	// Tap anywhere during the gather spiral to skip straight to the reveal.
+	finale.addEventListener(
+		'click',
+		() => {
+			if (!finale.classList.contains('gathering')) return
+			skipped = true
+			sound.cancelRise()
+			reveal(true)
+		},
+		{ once: true }
+	)
+	;(async () => {
+		await gather(fx.querySelector('.gather'), recap, 2200, alive, cx, cy)
+		if (!alive()) return
+		reveal(false)
+	})()
 
 	return cancel
 }
