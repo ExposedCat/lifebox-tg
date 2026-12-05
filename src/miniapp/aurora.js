@@ -1,5 +1,5 @@
 export function startAurora(canvas, motion) {
-	const ctx = canvas.getContext('2d', { alpha: false }),
+	const ctx = canvas.getContext('2d'),
 		W = 720,
 		T = 206
 	if (!ctx) return
@@ -37,16 +37,20 @@ export function startAurora(canvas, motion) {
 				rim = Math.max(0, Math.min(1, u / 0.13, (1 - u) / 0.13))
 			const weight = strength * vertical * rim * rim
 			const i = (y * field.width + x) * 4
-			im.data[i] = (ray * 48 + far * 77 + fog * 33) * weight
-			im.data[i + 1] = (ray * 200 + far * 49 + fog * 136) * weight
-			im.data[i + 2] = (ray * 148 + far * 112 + fog * 145) * weight
-			im.data[i + 3] = 255
+			const fadeBottom = Math.min(1, Math.max(0, (T - y) / 52))
+			const r = (ray * 48 + far * 77 + fog * 33) * weight
+			const g = (ray * 200 + far * 49 + fog * 136) * weight
+			const b = (ray * 148 + far * 112 + fog * 145) * weight
+			const lum = Math.max(r, g, b) / 255
+			im.data[i] = Math.min(255, r * 1.15)
+			im.data[i + 1] = Math.min(255, g * 1.15)
+			im.data[i + 2] = Math.min(255, b * 1.15)
+			im.data[i + 3] = Math.min(255, Math.round(lum * 255 * fadeBottom * 0.9))
 		}
 	}
 	pen.putImageData(im, 0, 0)
 	function paint(t) {
-		ctx.fillStyle = '#000'
-		ctx.fillRect(0, 0, W, T)
+		ctx.clearRect(0, 0, W, T)
 		for (let x = 0; x < W; x += 3) {
 			const u = x / W,
 				warp = 7 * Math.sin(t * 0.41 + u * 7) + 3 * Math.sin(t * 0.68 - u * 14),

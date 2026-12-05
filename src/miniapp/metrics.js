@@ -16,7 +16,7 @@ export const NO_POLL_DAYS = new Set([
 	'2026-10-17'
 ])
 /** Rating colours from −2 to +2. */
-export const palette = ['#da84aa', '#edaa8c', '#909bb6', '#d3eca0', '#50c6b0']
+export const palette = ['#f2637c', '#f59b62', '#7f93b0', '#77d99e', '#34dec2']
 export const sum = values => values.reduce((total, value) => total + value, 0)
 export const rated = days => days.filter(value => value !== null)
 export const distribution = values => {
@@ -93,7 +93,7 @@ export function buildRecap({ year, days, history = [], mate = null }) {
 			.sort(
 				(a, b) => length(b) - length(a) || score(b) - score(a) || a[0] - b[0]
 			)[0] ?? null
-	const keys = ['cal']
+	const keys = values.length > 1 ? ['lights', 'cal'] : ['cal']
 	if (values.length > 1) {
 		stretches.forEach((_, i) => keys.push('stretch' + i))
 		if (bright) keys.push('bright')

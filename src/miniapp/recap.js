@@ -13,7 +13,7 @@ import { averagePitch, ratingPitch, sound } from './sound.js'
 import { startStars } from './stars.js'
 
 const $ = q => document.querySelector(q)
-const empty = '#1c1c1e',
+const empty = 'rgba(255, 255, 255, 0.08)',
 	names = [
 		'Horrible news',
 		'Bad day',
@@ -69,6 +69,7 @@ const afterTitles = [
 	'After a great day'
 ]
 const titles = {
+	lights: 'Your year in lights',
 	cal: 'Calendar',
 	stretch0: 'Streak',
 	stretch1: 'Another streak',
@@ -95,86 +96,379 @@ const heading = (text, sub = '') =>
 	`<h1>${text}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}`
 const big = (num, unit) =>
 	`<h1 class="hero"><span class="big" data-count="${num}">${num}</span> <span class="unit">${unit}</span></h1>`
-const stats = items =>
-	`<dl class="stats">${items.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`
+const stats = (items, className = '') =>
+	`<dl class="stats ${className}">${items.map(([label, value]) => `<div><dd>${value}</dd><dt>${label}</dt></div>`).join('')}</dl>`
 const legend = (unrated = true, noPoll = false) =>
 	`<div class="legend">${palette.map((c, i) => `<span><i class="sw" style="--c:${c}"></i>${signed(i - 2)}</span>`).join('')}${unrated ? `<span><i class="sw" style="--c:${empty}"></i>Unrated</span>` : ''}${noPoll ? '<span><i class="sw nopoll"></i>No poll</span>' : ''}</div>`
 
+/** Generate a tiny procedural monochrome film-grain tile once for `.grain`. */
+function initGrain() {
+	const el = $('.grain')
+	if (!el) return
+	const c = document.createElement('canvas')
+	c.width = c.height = 160
+	const ctx = c.getContext('2d')
+	if (!ctx) return
+	const img = ctx.createImageData(160, 160)
+	let s = 7
+	for (let i = 0; i < img.data.length; i += 4) {
+		s = (s * 16807) % 2147483647
+		const v = (s & 255) | 0
+		img.data[i] = v
+		img.data[i + 1] = v
+		img.data[i + 2] = v
+		img.data[i + 3] = 255
+	}
+	ctx.putImageData(img, 0, 0)
+	el.style.backgroundImage = `url("${c.toDataURL('image/png')}")`
+}
+
 /**
- * Vertical columns that grow from the floor. Each item:
- * { h: 0..1, color | segments, top, label, sub, lead }
+ * Vertical aurora columns rising off the open night floor (zero gray well boxes).
+ * Each column shakes snowflakes off its top cap the moment it finishes growing.
  */
 function columns(items, className = '') {
 	const cols = items.map((item, j) => {
+		const h = Math.max(0, Math.min(1, item.h)) * 0.92
 		const fill = item.segments
-			? `<i class="stack" style="--h:${item.h}">${item.segments
+			? `<i class="stack-pillar" style="--h:${h.toFixed(4)}">${item.segments
 					.map(([n, c]) => (n ? `<b style="flex:${n};--c:${c}"></b>` : ''))
 					.join('')}</i>`
-			: `<i style="--h:${item.h};--c:${item.color}"></i>`
+			: `<i class="pillar${item.muted ? ' muted' : ''}" style="--h:${h.toFixed(4)};--c:${item.color}"></i>`
 		return `<div class="col${item.lead ? ' lead' : ''}" style="--i:${j}">
-			<span class="top">${item.top}</span>
-			<div class="well">${fill}</div>
-			<span class="label">${item.label}</span>${item.sub ? `<small>${item.sub}</small>` : ''}
+			<div class="pillar-track">
+				<span class="cap-val">${item.top}</span>
+				${fill}
+			</div>
+			<div class="col-foot">
+				<span class="col-lbl">${item.label}</span>${item.sub ? `<small class="col-sub">${item.sub}</small>` : ''}
+			</div>
 		</div>`
 	})
-	return `<div class="plot grow"><div class="columns ${className}">${cols.join('')}</div></div>`
+	return `<div class="cols-stage"><div class="cols ${className}">${cols.join('')}</div></div>`
 }
 
 /**
- * Daily ratings of a run as an upright line read top to bottom: the first
- * day at the top, the last at the bottom, +2 on the left and −2 on the right. Drawn after layout
- * so it fills whatever height the screen leaves.
+ * Screen 0: Your year in lights — mirrored vertical aurora curtains across all
+ * days of the year (+1/+2 rising into sky, −1/−2 reflecting below 0), interactive drag-to-scrub.
+ */
+function lightsScreen() {
+	return `${heading('Your year in lights')}
+		<div class="horizon-wrap" role="img" aria-label="Year mood aurora across ${recap.values.length} rated days">
+			<canvas class="horizon-cv"></canvas>
+		</div>
+		<div class="horizon-bar">
+			<span class="h-date"><strong>Jan – Dec</strong> · ${recap.values.length} days</span>
+			<span class="h-val"><i style="--c:${palette[4]}"></i>Drag sky</span>
+		</div>`
+}
+
+function initLights(root) {
+	const wrap = root.querySelector('.horizon-wrap')
+	const cv = root.querySelector('.horizon-cv')
+	if (!wrap || !cv) return
+	const ctx = cv.getContext('2d')
+	if (!ctx) return
+	const dateEl = root.querySelector('.h-date')
+	const valEl = root.querySelector('.h-val')
+	let hoverIdx = -1
+	let lastScrubIdx = -1
+
+	function draw() {
+		if (!wrap.isConnected) return
+		const dpr = Math.min(2, devicePixelRatio || 1)
+		const w = wrap.clientWidth || 340,
+			h = wrap.clientHeight || 360
+		if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+			cv.width = Math.round(w * dpr)
+			cv.height = Math.round(h * dpr)
+		}
+		ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+		ctx.clearRect(0, 0, w, h)
+
+		const pl = 34,
+			pr = 18
+		const midY = h * 0.49
+		const maxAmp = h * 0.37
+
+		for (let s = 0; s < 32; s++) {
+			const sx = ((s * 83.1) % 1) * w
+			const sy = ((s * 47.9) % 0.44) * h
+			ctx.fillStyle = `rgba(255,255,255,${0.09 + (0.14 * ((s * 13) % 5)) / 5})`
+			ctx.fillRect(sx, sy, 1.3, 1.3)
+		}
+
+		for (const [v, lbl] of [
+			[2, '+2'],
+			[1, '+1'],
+			[0, '0'],
+			[-1, '−1'],
+			[-2, '−2']
+		]) {
+			const y = midY - (v / 2) * maxAmp
+			ctx.strokeStyle =
+				v === 0 ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.06)'
+			ctx.lineWidth = v === 0 ? 1.2 : 1
+			ctx.setLineDash(v === 0 ? [] : [3, 5])
+			ctx.beginPath()
+			ctx.moveTo(pl, y)
+			ctx.lineTo(w - pr, y)
+			ctx.stroke()
+			ctx.setLineDash([])
+			ctx.fillStyle =
+				v === 0 ? 'rgba(246,248,251,0.74)' : 'rgba(246,248,251,0.44)'
+			ctx.font = '600 12px "Plus Jakarta Sans", -apple-system, sans-serif'
+			ctx.textAlign = 'right'
+			ctx.fillText(lbl, pl - 8, y + 4)
+		}
+
+		const yearDays = Math.max(
+			recap.days.length,
+			(Date.UTC(recap.year + 1, 0, 1) - Date.UTC(recap.year, 0, 1)) / DAY
+		)
+		const N = Math.max(2, yearDays)
+		ctx.globalCompositeOperation = 'lighter'
+		for (let i = 0; i < recap.days.length; i++) {
+			const v = recap.days[i]
+			if (v === null) continue
+			const x = pl + (i / (N - 1)) * (w - pl - pr)
+			const col = palette[v + 2]
+			const active = hoverIdx >= 0 && Math.abs(i - hoverIdx) < 3
+			if (v === 0) {
+				ctx.fillStyle = col + (active ? 'ff' : '99')
+				ctx.fillRect(x - 1.2, midY - 3, 2.4, 6)
+				continue
+			}
+			const rayH = (Math.abs(v) / 2) * maxAmp
+			const yEnd = v > 0 ? midY - rayH : midY + rayH
+			const grad = ctx.createLinearGradient(x, midY, x, yEnd)
+			grad.addColorStop(0, col + (active ? 'dd' : '44'))
+			grad.addColorStop(0.65, col + (active ? 'ff' : 'aa'))
+			grad.addColorStop(1, `${col}00`)
+			ctx.fillStyle = grad
+			const bw = active ? 4 : 2.6
+			ctx.fillRect(x - bw / 2, Math.min(midY, yEnd), bw, rayH)
+		}
+
+		ctx.globalCompositeOperation = 'source-over'
+		ctx.fillStyle = 'rgba(246,248,251,0.48)'
+		ctx.font = '600 12px "Plus Jakarta Sans", -apple-system, sans-serif'
+		ctx.textAlign = 'center'
+		for (let m = 0; m < 12; m += 2) {
+			const mx = pl + ((m + 0.5) / 12) * (w - pl - pr)
+			ctx.fillText(months[m], mx, h - 8)
+		}
+
+		if (hoverIdx >= 0) {
+			const cx = pl + (hoverIdx / (N - 1)) * (w - pl - pr)
+			ctx.strokeStyle = 'rgba(255,255,255,0.72)'
+			ctx.lineWidth = 1.2
+			ctx.beginPath()
+			ctx.moveTo(cx, midY - maxAmp - 8)
+			ctx.lineTo(cx, midY + maxAmp + 8)
+			ctx.stroke()
+		}
+	}
+
+	function scrub(clientX) {
+		const rect = wrap.getBoundingClientRect()
+		const pl = 34,
+			pr = 18
+		const frac = Math.max(
+			0,
+			Math.min(
+				1,
+				(clientX - rect.left - pl) / Math.max(1, rect.width - pl - pr)
+			)
+		)
+		const yearDays = Math.max(
+			recap.days.length,
+			(Date.UTC(recap.year + 1, 0, 1) - Date.UTC(recap.year, 0, 1)) / DAY
+		)
+		let idx = Math.min(recap.days.length - 1, Math.round(frac * (yearDays - 1)))
+		if (recap.days[idx] === null) {
+			for (let delta = 1; delta <= 6; delta++) {
+				if (
+					idx + delta < recap.days.length &&
+					recap.days[idx + delta] !== null
+				) {
+					idx += delta
+					break
+				}
+				if (idx - delta >= 0 && recap.days[idx - delta] !== null) {
+					idx -= delta
+					break
+				}
+			}
+		}
+		hoverIdx = idx
+		const v = recap.days[idx]
+		dateEl.innerHTML = `<strong>${formatDay(idx)}</strong> · ${recap.year}`
+		if (v === null || v === undefined) {
+			valEl.innerHTML = `<i style="--c:${empty}"></i>Unrated`
+		} else {
+			valEl.innerHTML = `<i style="--c:${palette[v + 2]}"></i>${short[v + 2]} (${signed(v)})`
+			if (idx !== lastScrubIdx) {
+				lastScrubIdx = idx
+				sound.play('tap', 0, v)
+				haptic('selection')
+			}
+		}
+		draw()
+	}
+
+	function reset() {
+		hoverIdx = -1
+		lastScrubIdx = -1
+		dateEl.innerHTML = `<strong>Jan – Dec</strong> · ${recap.values.length} days`
+		valEl.innerHTML = `<i style="--c:${palette[4]}"></i>Drag sky`
+		draw()
+	}
+
+	let dragging = false
+	wrap.addEventListener('pointerdown', e => {
+		dragging = true
+		wrap.setPointerCapture?.(e.pointerId)
+		scrub(e.clientX)
+	})
+	wrap.addEventListener('pointermove', e => {
+		if (dragging || e.pointerType === 'mouse') scrub(e.clientX)
+	})
+	wrap.addEventListener('pointerup', () => {
+		dragging = false
+	})
+	wrap.addEventListener('pointercancel', () => {
+		dragging = false
+		reset()
+	})
+	wrap.addEventListener('pointerleave', e => {
+		if (!dragging && e.pointerType === 'mouse') reset()
+	})
+
+	draw()
+	wrap._redraw = draw
+}
+
+/**
+ * Horizontal Light-Beam Wave for streak screens: smooth Catmull-Rom wave with
+ * colored vertical light beams connecting each rated day back to the 0 horizon.
  */
 const strip = (left, right) =>
-	`<div class="plot grow vstrip" data-from="${left}" data-to="${right}" role="img" aria-label="Daily ratings ${range(left, right)}"></div>`
+	`<div class="beam-stage vstrip" data-from="${left}" data-to="${right}" role="img" aria-label="Daily ratings ${range(left, right)}"></div>`
 
 function drawStrip(box) {
 	const left = Number(box.dataset.from),
-		points = recap.days.slice(left, Number(box.dataset.to) + 1),
-		width = box.clientWidth,
-		height = box.clientHeight
-	if (!width || !height) return
-	const gutter = 14,
-		top = 8,
-		bottom = 26,
-		inner = width - 2 * gutter - 12,
-		step = (height - top - bottom) / Math.max(1, points.length - 1),
-		x = v => gutter + 6 + ((2 - v) * inner) / 4,
-		y = j => top + j * step,
-		r = Math.max(1.8, Math.min(4, step / 2.6)),
-		pace = dotPace(points.length)
-	const lines = [],
-		dots = []
-	let segment = []
-	const finish = () => {
-		if (segment.length > 1)
-			lines.push(
-				`<polyline points="${segment.join(' ')}" fill="none" stroke="#525651" stroke-width="1.25" stroke-linejoin="round"/>`
-			)
-		segment = []
-	}
-	points.forEach((v, j) => {
-		if (v === null) return finish()
-		segment.push(`${x(v)},${y(j)}`)
-		dots.push(
-			`<circle cx="${x(v)}" cy="${y(j)}" r="${r}" fill="${labelColor(v)}" style="--t:${120 + j * pace}ms"><title>${formatDay(left + j)} · ${signed(v)}</title></circle>`
-		)
+		right = Number(box.dataset.to),
+		points = recap.days.slice(left, right + 1),
+		W = box.clientWidth,
+		H = box.clientHeight
+	if (!W || !H) return
+	const pl = 38,
+		pr = 20,
+		pt = 20,
+		pb = 34,
+		n = points.length,
+		x = i => pl + (n > 1 ? (i / (n - 1)) * (W - pl - pr) : (W - pl - pr) / 2),
+		y = v => pt + ((2 - v) / 4) * (H - pt - pb),
+		y0 = y(0),
+		pace = dotPace(n),
+		beamW = Math.max(2, Math.min(5.5, (W - pl - pr) / Math.max(n * 3.8, 18))),
+		dotR = Math.max(2.4, Math.min(4.6, (W - pl - pr) / Math.max(n * 4.5, 22)))
+
+	const pts = []
+	points.forEach((v, i) => {
+		if (v !== null) pts.push([x(i), y(v), v, i])
 	})
-	finish()
+
+	let pathD = ''
+	if (pts.length > 1) {
+		pathD = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`
+		for (let i = 0; i < pts.length - 1; i++) {
+			const p0 = pts[Math.max(0, i - 1)],
+				p1 = pts[i],
+				p2 = pts[i + 1],
+				p3 = pts[Math.min(pts.length - 1, i + 2)]
+			const c1x = p1[0] + (p2[0] - p0[0]) / 6,
+				c1y = Math.max(pt, Math.min(H - pb, p1[1] + (p2[1] - p0[1]) / 6)),
+				c2x = p2[0] - (p3[0] - p1[0]) / 6,
+				c2y = Math.max(pt, Math.min(H - pb, p2[1] - (p3[1] - p1[1]) / 6))
+			pathD += ` C${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`
+		}
+	}
+
 	const grid = [2, 1, 0, -1, -2]
 		.map(
 			v =>
-				`<line x1="${x(v)}" x2="${x(v)}" y1="${top}" y2="${height - bottom}" stroke="${v === 0 ? '#3e3e3f' : '#1b1b1c'}"/><text class="value" x="${x(v)}" y="${height - 6}">${signed(v)}</text>`
+				`<line x1="${pl}" x2="${W - pr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="${v === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.055)'}" ${v === 0 ? '' : 'stroke-dasharray="3 5"'}/>
+				<text class="axis" x="${pl - 10}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${signed(v)}</text>`
 		)
 		.join('')
-	// The dates are in the subtitle above; each dot still names its day on hover.
-	box.innerHTML = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${grid}<g class="trace">${lines.join('')}</g>${dots.join('')}</svg>`
-}
-const drawStrips = () => document.querySelectorAll('.vstrip').forEach(drawStrip)
-/** Milliseconds between dots as a streak draws in: slower for short runs. */
-const dotPace = n => Math.min(70, 1500 / n)
 
-/** The streak as a melody, one note per dot (thinned so notes stay 45 ms apart). */
+	const uid = `bm${left}`
+	const defs = pts
+		.map(([px, py, v, j]) => {
+			if (v === 0) return ''
+			const col = labelColor(v)
+			return `<linearGradient id="${uid}_${j}" gradientUnits="userSpaceOnUse" x1="${px.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${px.toFixed(1)}" y2="${py.toFixed(1)}">
+				<stop offset="0%" stop-color="${col}" stop-opacity="0.06"/>
+				<stop offset="100%" stop-color="${col}" stop-opacity="0.65"/>
+			</linearGradient>`
+		})
+		.join('')
+
+	const beams = pts
+		.map(([px, py, v, j]) =>
+			v === 0
+				? ''
+				: `<line class="beam" x1="${px.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${px.toFixed(1)}" y2="${py.toFixed(1)}" stroke="url(#${uid}_${j})" stroke-width="${beamW.toFixed(1)}" stroke-linecap="round" style="--t:${100 + j * pace}ms"/>`
+		)
+		.join('')
+
+	const dots = pts
+		.map(
+			([px, py, v, j]) =>
+				`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${dotR.toFixed(1)}" fill="${labelColor(v)}" stroke="#080b11" stroke-width="2" style="--t:${120 + j * pace}ms"><title>${formatDay(left + j)} · ${signed(v)}</title></circle>`
+		)
+		.join('')
+
+	const ticks =
+		n >= 5
+			? [
+					[0, formatDay(left), 'start'],
+					[
+						Math.floor((n - 1) / 2),
+						formatDay(left + Math.floor((n - 1) / 2)),
+						'middle'
+					],
+					[n - 1, formatDay(right), 'end']
+				]
+			: [
+					[0, formatDay(left), 'start'],
+					[n - 1, formatDay(right), 'end']
+				]
+	const xLabels = ticks
+		.map(
+			([i, lbl, anchor]) =>
+				`<text class="axis" x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="${anchor}">${lbl}</text>`
+		)
+		.join('')
+
+	box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+		<defs>${defs}</defs>
+		${grid}
+		${beams}
+		${pathD ? `<path class="trace" d="${pathD}" fill="none" stroke="rgba(255,255,255,0.84)" stroke-width="2.4" stroke-linecap="round"/>` : ''}
+		${dots}
+		${xLabels}
+	</svg>`
+}
+
+const drawStrips = () => {
+	document.querySelectorAll('.vstrip').forEach(drawStrip)
+	document.querySelectorAll('.horizon-wrap').forEach(w => w._redraw?.())
+}
+const dotPace = n => Math.min(70, 1500 / Math.max(1, n))
+
 function playStrip(box) {
 	const left = Number(box.dataset.from),
 		points = recap.days.slice(left, Number(box.dataset.to) + 1),
@@ -254,9 +548,10 @@ function stretchScreen(key) {
 	const length = end - start + 1
 	const values = recap.days.slice(start, end + 1)
 	const counts = distribution(values)
+	const title = bright ? `${length} bright days` : `${length} days in a row`
 	const sub = bright
-		? `<strong>${length} good days in a row</strong>.<br>${range(start, end)}`
-		: `You rated <strong>${length} days in a row</strong> without missing one.<br>${range(start, end)}`
+		? `<strong>${range(start, end)}</strong> · longest run of good days.`
+		: `<strong>${range(start, end)}</strong> · ${key === 'stretch0' ? 'longest unbroken streak.' : 'second longest streak.'}`
 	const facts = bright
 		? [
 				['Average', average(values)],
@@ -269,28 +564,30 @@ function stretchScreen(key) {
 				['Usual', counts[2]],
 				['Rough', counts[0] + counts[1]]
 			]
-	return heading(titles[key], sub) + strip(start, end) + stats(facts)
+	return (
+		heading(title, sub) + strip(start, end) + stats(facts, bright ? 'c3' : 'c4')
+	)
 }
 
 function ratingScreen() {
 	const { counts, values } = recap
 	const max = Math.max(...counts)
 	const leaders = names.filter((_, i) => counts[i] === max)
-	const frequency = `${max} of ${values.length} days (${percent(max, values.length)}%)`
+	const frequency = `${max} of ${values.length} days`
 	let title = 'An even split',
 		description = `Each rating appeared on <strong>${frequency}</strong>.`
 	if (leaders.length === 1) {
 		title = leaders[0]
-		description = `Your most frequent rating, on <strong>${frequency}</strong>.`
+		description = `Most frequent rating · <strong>${frequency}</strong>`
 	} else if (leaders.length < 5) {
 		title = 'A shared lead'
-		description = `${leaders.join(' and ')} each appeared on <strong>${frequency}</strong>.`
+		description = `${leaders.join(' and ')} · <strong>${frequency}</strong>`
 	}
 	return (
 		heading(title, description) +
 		columns(
 			counts.map((n, i) => ({
-				h: n / max,
+				h: max ? n / max : 0,
 				color: palette[i],
 				top: n,
 				label: signed(i - 2),
@@ -298,10 +595,13 @@ function ratingScreen() {
 				lead: n === max
 			}))
 		) +
-		stats([
-			['Average', average(values)],
-			['Positive', `${percent(counts[3] + counts[4], values.length)}%`]
-		])
+		stats(
+			[
+				['Year average', average(values)],
+				['Positive days', `${percent(counts[3] + counts[4], values.length)}%`]
+			],
+			'c2'
+		)
 	)
 }
 
@@ -319,8 +619,8 @@ function afterScreen(index) {
 		.map(([, label]) => label.toLowerCase())
 	const description =
 		common.length === 3
-			? `The next day was negative, neutral and positive equally often, ${max} times each.`
-			: `The next day was most often <strong>${common.join(' or ')}</strong>: ${max} of ${plural(values.length, 'occasion')}${common.length > 1 ? ' each' : ''}.`
+			? `Negative, neutral and positive equally often, ${max} times each.`
+			: `Next day was most often <strong>${common.join(' or ')}</strong> · ${max} of ${plural(values.length, 'occasion')}${common.length > 1 ? ' each' : ''}.`
 	return (
 		heading(afterTitles[index], description) +
 		columns(
@@ -370,7 +670,7 @@ function weekdayScreen(kind) {
 				label: week[i].slice(0, 2),
 				lead: leads.includes(i)
 			})),
-			'focus'
+			'week focus'
 		) +
 		legend(false)
 	)
@@ -378,6 +678,7 @@ function weekdayScreen(kind) {
 
 function monthScreen() {
 	const counts = recap.monthly.map(values => values.length)
+	const maxCount = Math.max(24, ...counts)
 	const best = recap.monthly.map(values =>
 		values.length ? sum(values) / values.length : Number.NEGATIVE_INFINITY
 	)
@@ -386,17 +687,17 @@ function monthScreen() {
 	return (
 		heading(
 			'Month by month',
-			`Brightest month: <strong>${new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(recap.year, leader, 1)))}</strong>, averaging ${signed(Number(top.toFixed(2)))}.`
+			`Brightest month: <strong>${new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(recap.year, leader, 1)))}</strong>, averaging <strong>${signed(Number(top.toFixed(2)))}</strong>.`
 		) +
 		columns(
 			recap.monthly.map((values, i) => ({
-				h: counts[i] / 31,
+				h: counts[i] / maxCount,
 				segments: distribution(values).map((n, j) => [n, palette[j]]),
 				top: counts[i] || '',
 				label: months[i].slice(0, 1),
 				lead: i === leader
 			})),
-			'thin'
+			'month'
 		) +
 		legend(false)
 	)
@@ -426,13 +727,14 @@ function yearScreen() {
 		columns(
 			years.map((entry, i) => ({
 				h: entry.share / 100,
-				color: i === years.length - 1 ? palette[4] : '#55666d',
+				color: palette[4],
+				muted: i !== years.length - 1,
 				top: `${entry.share}%`,
 				label: entry.year,
 				sub: `${entry.positive}/${entry.total} days`,
 				lead: i === years.length - 1
 			})),
-			years.length > 2 ? 'scale' : 'wide scale'
+			years.length > 2 ? 'year' : 'year wide'
 		)
 	)
 }
@@ -449,99 +751,201 @@ const initial = name =>
 	escapeHtml(
 		[...String(name).trim().replace(/^@/, '')][0]?.toUpperCase() ?? '?'
 	)
-const mixBar = counts =>
-	`<div class="mix-bar">${counts
-		.map((n, i) => (n ? `<i style="flex:${n};--c:${palette[i]}"></i>` : ''))
+const mixRibbon = counts =>
+	`<div class="mr-bar">${counts
+		.map((n, i) =>
+			n ? `<i style="flex:${n};background:${palette[i]}"></i>` : ''
+		)
 		.join('')}</div>`
 
-/** Two monthly-average lines, yours and your mate's, around the zero line. */
-function mateMonths(mine, theirs) {
-	const w = 340,
-		h = 124,
-		bottom = 24,
-		lo = Math.min(-0.6, ...[...mine, ...theirs].filter(v => v !== null)) - 0.1,
-		hi = Math.max(0.6, ...[...mine, ...theirs].filter(v => v !== null)) + 0.1,
-		x = i => 8 + (i / 11) * (w - 16),
-		y = v => 6 + (1 - (v - lo) / (hi - lo)) * (h - bottom - 6)
-	const line = (values, color) => {
-		let d = '',
-			pen = false
-		values.forEach((v, i) => {
-			if (v === null) {
-				pen = false
-				return
-			}
-			d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`
-			pen = true
-		})
-		return `<path d="${d}" fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${values
-			.map((v, i) =>
-				v === null
-					? ''
-					: `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${color}" stroke="#000" stroke-width="2"/>`
-			)
-			.join('')}`
+/** Smooth cubic Bezier path helper for contiguous non-null runs. */
+function smoothRuns(values, x, y, reverse = false) {
+	const runs = []
+	let cur = []
+	values.forEach((v, i) => {
+		if (v === null) {
+			if (cur.length) runs.push(cur)
+			cur = []
+		} else cur.push([x(i), y(v), i])
+	})
+	if (cur.length) runs.push(cur)
+	const build = pts => {
+		const seq = reverse ? [...pts].reverse() : pts
+		if (seq.length === 1)
+			return `M${seq[0][0].toFixed(1)} ${seq[0][1].toFixed(1)}`
+		let d = `M${seq[0][0].toFixed(1)} ${seq[0][1].toFixed(1)}`
+		for (let i = 0; i < seq.length - 1; i++) {
+			const p0 = seq[Math.max(0, i - 1)],
+				p1 = seq[i],
+				p2 = seq[i + 1],
+				p3 = seq[Math.min(seq.length - 1, i + 2)]
+			const c1x = p1[0] + (p2[0] - p0[0]) / 6,
+				c1y = p1[1] + (p2[1] - p0[1]) / 6,
+				c2x = p2[0] - (p3[0] - p1[0]) / 6,
+				c2y = p2[1] - (p3[1] - p1[1]) / 6
+			d += ` C${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`
+		}
+		return d
 	}
-	return `<svg class="mate-months" viewBox="0 0 ${w} ${h}" role="img" aria-label="Average rating by month">
-		<line x1="0" x2="${w}" y1="${y(0)}" y2="${y(0)}" stroke="#3e3e3f"/>
-		${months.map((m, i) => `<text x="${x(i)}" y="${h - 4}" text-anchor="middle">${m[0]}</text>`).join('')}
-		${line(theirs, '#9b8cff')}${line(mine, '#50c6b0')}
+	return { paths: runs.map(build), points: runs.flat() }
+}
+
+/** Twin Aurora Rhythm: smooth dual curves + seamless luminous connecting ribbon. */
+function mateMonths(mine, theirs) {
+	const W = 352,
+		H = 188,
+		pl = 22,
+		pr = 22,
+		pt = 14,
+		pb = 28
+	const valid = [...mine, ...theirs].filter(v => v !== null)
+	const lo = Math.min(-0.9, ...valid) - 0.15,
+		hi = Math.max(0.9, ...valid) + 0.15
+	const x = i => pl + (i / 11) * (W - pl - pr)
+	const y = v => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb)
+	const y0 = y(0)
+
+	const sM = smoothRuns(mine, x, y),
+		sT = smoothRuns(theirs, x, y)
+
+	// Build smooth ribbons only across contiguous months where BOTH have ratings.
+	const ribbons = []
+	let segM = [],
+		segT = []
+	const flushRibbon = () => {
+		if (segM.length > 1) {
+			const top = smoothRuns(segM, x, y).paths[0]
+			const bot = smoothRuns(segT, x, y, true).paths[0]
+			if (top && bot) ribbons.push(`${top} L${bot.slice(1)} Z`)
+		}
+		segM = []
+		segT = []
+	}
+	for (let i = 0; i < 12; i++) {
+		if (mine[i] !== null && theirs[i] !== null) {
+			segM[i] = mine[i]
+			segT[i] = theirs[i]
+		} else {
+			flushRibbon()
+			segM[i] = null
+			segT[i] = null
+		}
+	}
+	flushRibbon()
+
+	let ties = ''
+	for (let i = 0; i < 12; i++) {
+		if (
+			mine[i] !== null &&
+			theirs[i] !== null &&
+			Math.abs(mine[i] - theirs[i]) <= 0.25
+		) {
+			const mx = x(i),
+				y1 = y(mine[i]),
+				y2 = y(theirs[i])
+			ties += `<line x1="${mx.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${mx.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="rgba(255,255,255,0.34)" stroke-width="1.5"/>`
+			ties += `<circle cx="${mx.toFixed(1)}" cy="${((y1 + y2) / 2).toFixed(1)}" r="9" fill="#34dec2" opacity="0.14"/>`
+		}
+	}
+
+	return `<svg class="twin-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Average rating by month">
+		<defs>
+			<linearGradient id="twin-band" x1="0" y1="0" x2="1" y2="0">
+				<stop offset="0%" stop-color="#34dec2" stop-opacity="0.18"/>
+				<stop offset="50%" stop-color="#9b8cff" stop-opacity="0.16"/>
+				<stop offset="100%" stop-color="#34dec2" stop-opacity="0.12"/>
+			</linearGradient>
+		</defs>
+		<line x1="0" x2="${W}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" stroke="rgba(255,255,255,0.14)" stroke-dasharray="3 5"/>
+		${ribbons.map(r => `<path d="${r}" fill="url(#twin-band)"/>`).join('')}
+		${ties}
+		${sT.paths.map(p => `<path d="${p}" fill="none" stroke="#9b8cff" stroke-width="2.4" stroke-linecap="round"/>`).join('')}
+		${sM.paths.map(p => `<path d="${p}" fill="none" stroke="#34dec2" stroke-width="2.6" stroke-linecap="round"/>`).join('')}
+		${sT.points.map(([px, py]) => `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3" fill="#9b8cff" stroke="#080b11" stroke-width="1.5"/>`).join('')}
+		${sM.points.map(([px, py]) => `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3.2" fill="#34dec2" stroke="#080b11" stroke-width="1.5"/>`).join('')}
+		${months.map((m, i) => `<text x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="middle">${m[0]}</text>`).join('')}
 	</svg>`
 }
 
-/** Mood Mate: the regular whose year looked most like yours. */
+/** Mood Mate: zero-card twin portraits + Twin Aurora Rhythm + open unboxed stats. */
 function mateScreen() {
 	const mate = recap.mate,
 		name = escapeHtml(mate.name),
 		mine = recap.monthly.map(v => (v.length ? sum(v) / v.length : null)),
-		myAverage = sum(recap.values) / recap.values.length
-	return `${heading('Mood Mate', 'Who felt like you, when you did')}
-		${mate.mutual ? '<p class="mutual-badge">Each other’s mate</p>' : ''}
-		<div class="mates${mate.mutual ? ' mutual' : ''}">
-			<span class="avatar me" data-me>${initial(window.Telegram?.WebApp?.initDataUnsafe?.user?.first_name ?? 'You')}</span>
-			<span class="avatar mate" data-mate>${initial(mate.name)}</span>
+		myAvg = signed(
+			Number((sum(recap.values) / recap.values.length).toFixed(2))
+		),
+		mateAvg = signed(Number(mate.average.toFixed(2)))
+	return `<div class="mate-hero">
+			${mate.mutual ? '<div class="eyebrow"><i></i>Each other’s mate</div>' : '<div class="eyebrow subtle">Mood Mate</div>'}
+			<div class="portraits">
+				<span class="avatar me" data-me>${initial(window.Telegram?.WebApp?.initDataUnsafe?.user?.first_name ?? 'You')}</span>
+				<span class="avatar mate" data-mate>${initial(mate.name)}</span>
+			</div>
+			<h1 class="pair-title">You<span>&amp;</span>${name}</h1>
 		</div>
-		<p class="mate-names">You <span>&amp;</span> ${name}</p>
-		${stats([
-			['Days together', mate.shared],
-			['Same rating', mate.same],
-			['Rough together', mate.bothBad]
-		])}
-		<div class="mate-mix">
-			<span>You</span>${mixBar(recap.counts)}<b>${signed(Number(myAverage.toFixed(2)))}</b>
-			<span>${name}</span>${mixBar(mate.mix)}<b>${signed(mate.average)}</b>
+		<div class="twin-stage">
+			<div class="twin-leg">
+				<span><b style="background:#34dec2"></b>You (${myAvg})</span>
+				<span><b style="background:#9b8cff"></b>${name} (${mateAvg})</span>
+			</div>
+			${mateMonths(mine, mate.monthly)}
 		</div>
-		${mateMonths(mine, mate.monthly)}`
+		<div class="mate-ribbons">
+			${mixRibbon(recap.counts)}
+			${mixRibbon(mate.mix)}
+		</div>
+		${stats(
+			[
+				['Together', mate.shared],
+				['Same mood', mate.same],
+				['Both rough', mate.bothBad]
+			],
+			'c3'
+		)}`
 }
 
-let matePhoto = null
-/** Real photos where Telegram allows it; initials stay otherwise. */
-async function paintMate(root) {
-	const app = window.Telegram?.WebApp
-	const own = app?.initDataUnsafe?.user?.photo_url
-	const me = root.querySelector('[data-me]')
-	if (
-		me &&
-		typeof own === 'string' &&
-		own.startsWith('https://t.me/i/userpic/')
-	) {
-		const image = new Image()
-		image.onload = () => {
-			me.style.backgroundImage = `url("${own}")`
-			me.textContent = ''
-		}
-		image.src = own
-	}
-	if (matePhoto === null && app?.initData)
-		matePhoto = fetch('/api/mate-photo', { method: 'POST', body: app.initData })
-			.then(response => (response.ok ? response.blob() : null))
-			.then(blob => (blob ? URL.createObjectURL(blob) : ''))
-			.catch(() => '')
-	const url = await matePhoto
-	const avatar = root.querySelector('[data-mate]')
-	if (url && avatar) {
-		avatar.style.backgroundImage = `url("${url}")`
-		avatar.textContent = ''
+const photoPaths = { me: '/api/viewer-photo', mate: '/api/mate-photo' }
+const photos = new Map()
+
+function loadMatePhoto(role) {
+	const cached = photos.get(role)
+	if (cached) return cached
+	const initData = window.Telegram?.WebApp?.initData
+	if (!initData) return Promise.resolve(null)
+	const pending = fetch(photoPaths[role], { method: 'POST', body: initData })
+		.then(response => (response.ok ? response.blob() : null))
+		.then(blob => {
+			if (!blob?.size) return null
+			const url = URL.createObjectURL(blob)
+			return new Promise(resolve => {
+				const image = new Image()
+				image.onload = () => resolve(url)
+				image.onerror = () => {
+					URL.revokeObjectURL(url)
+					resolve(null)
+				}
+				image.src = url
+			})
+		})
+		.catch(() => null)
+		.then(url => {
+			if (!url) photos.delete(role)
+			return url
+		})
+	photos.set(role, pending)
+	return pending
+}
+
+function paintMate(root) {
+	for (const role of Object.keys(photoPaths)) {
+		const avatar = root.querySelector(`[data-${role}]`)
+		if (!avatar) continue
+		loadMatePhoto(role).then(url => {
+			if (!url || !avatar.isConnected) return
+			avatar.style.backgroundImage = `url("${url}")`
+			avatar.textContent = ''
+		})
 	}
 }
 
@@ -550,6 +954,7 @@ function screen(key) {
 	if (key.startsWith('after')) return afterScreen(Number(key.at(-1)))
 	if (key.startsWith('week')) return weekdayScreen(key.slice(4))
 	return {
+		lights: lightsScreen,
 		cal: calendarScreen,
 		mix: ratingScreen,
 		month: monthScreen,
@@ -582,20 +987,11 @@ function countUp(root) {
 			if (t < 1) return requestAnimationFrame(step)
 			sound.play('land')
 			haptic('impact', 'light')
-			el.animate(
-				[
-					{ filter: 'drop-shadow(0 0 0 #7fe3c000)' },
-					{ filter: 'drop-shadow(0 0 18px #7fe3c0aa)' },
-					{ filter: 'drop-shadow(0 0 0 #7fe3c000)' }
-				],
-				{ duration: 900, easing: 'ease-out' }
-			)
 		}
 		requestAnimationFrame(step)
 	}
 }
 
-/** Telegram haptics: selection, impact (light/medium) or notification (success). */
 function haptic(kind, style) {
 	const app = window.Telegram?.WebApp
 	if (!app?.isVersionAtLeast?.('6.1')) return
@@ -611,7 +1007,6 @@ function haptic(kind, style) {
 
 const mean = values => (values.length ? sum(values) / values.length : 0)
 const clamp = x => Math.max(-1, Math.min(1, x))
-/** How bright a screen feels, from −1 (tough) to +1 (bright). */
 function moodOf(key) {
 	if (key === 'bright' || key === 'weekBest') return 1
 	if (key === 'weekWorst') return -1
@@ -632,10 +1027,6 @@ function moodOf(key) {
 	return clamp(mean(recap.values))
 }
 
-/**
- * The aurora's colour follows the mood: green when bright, through blue to
- * violet when neutral, and a dim crimson when tough.
- */
 const aurora = { hue: 0, glow: 1 }
 const auroraFilter = (glow = aurora.glow) =>
 	`hue-rotate(${aurora.hue}deg) brightness(${glow})`
@@ -645,7 +1036,7 @@ function setMood(m) {
 	$('.aurora').style.filter = auroraFilter()
 	sound.mood(m)
 }
-/** The aurora flares up and settles; bright moments add a sparkle and a success buzz. */
+
 function flare(delay = 0, sparkle = true) {
 	setTimeout(() => {
 		if (sparkle) {
@@ -665,7 +1056,6 @@ function flare(delay = 0, sparkle = true) {
 	}, delay * 1000)
 }
 
-/** Each month's note follows its average, so the calendar plays the year. */
 function playYear() {
 	recap.monthly.forEach((values, m) => {
 		if (values.length)
@@ -678,7 +1068,6 @@ function playYear() {
 	})
 }
 
-/** Ripple, note and a small label for a tapped calendar day. */
 function tapDay(cell) {
 	const value = cell.dataset.v === '' ? null : Number(cell.dataset.v)
 	sound.play('tap', 0, value)
@@ -710,6 +1099,7 @@ function tapDay(cell) {
 	device.append(tip)
 	setTimeout(() => tip.remove(), 1600)
 }
+
 function underline() {
 	const s = $('.seg')
 	if (!s) return
@@ -717,13 +1107,7 @@ function underline() {
 	s.style.setProperty('--left', `${b.offsetLeft}px`)
 	s.style.setProperty('--width', `${b.offsetWidth}px`)
 }
-/**
- * Lays the calendar out with the biggest months that fit the screen. For each
- * row length that divides twelve, it narrows the block until nothing scrolls
- * (cells are square, so height follows width; labels and gaps don't, hence a
- * few passes), then keeps the row length that left the widest months. Ties go
- * to the longer rows.
- */
+
 function fitMonths() {
 	const slide = $('.slide'),
 		grid = slide.querySelector('.months')
@@ -751,31 +1135,38 @@ function fitMonths() {
 	grid.style.setProperty('--per-row', best.perRow)
 	grid.style.width = best.width
 }
+
 window.addEventListener('resize', () => {
 	fitMonths()
 	underline()
 	drawStrips()
 })
+
 const icon = path =>
-	`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`
+	`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`
 $('#back').innerHTML = icon('M20 12H4m7-7-7 7 7 7')
 
 function refresh(direction = 0) {
-	$('.control').hidden = recap.keys.length === 1
-	const el = $('.slide')
+	const single = recap.keys.length === 1
+	$('.control').hidden = single
+	$('.marks').hidden = single
+	const el = $('.slide'),
+		key = recap.keys[pageIndex],
+		screenKind = key.replace(/\d$/, '')
 	transition?.cancel()
 	cancelFinale?.()
 	cancelFinale = null
 	$('.finale-fx')?.remove()
-	el.innerHTML = screen(recap.keys[pageIndex])
-	el.dataset.screen = recap.keys[pageIndex].replace(/\d$/, '')
+	el.innerHTML = screen(key)
+	el.dataset.screen = screenKind
+	$('.device').dataset.screen = screenKind
 	el.scrollTop = 0
+	if (key === 'lights') initLights(el)
 	fitMonths()
 	underline()
 	countUp(el)
 	drawStrips()
-	const key = recap.keys[pageIndex],
-		mood = moodOf(key)
+	const mood = moodOf(key)
 	setMood(mood)
 	snow.clear()
 	if (direction) {
@@ -784,9 +1175,11 @@ function refresh(direction = 0) {
 		stars.shift(direction)
 	}
 	let settle = 0
-	if (key === 'cal' && recap.values.length > 1) {
+	if (key === 'lights') {
 		playYear()
 		snow.fall(5, 10)
+	} else if (key === 'cal' && recap.values.length > 1) {
+		snow.fall(4, 8)
 	}
 	if (key === 'weekBest') snow.fall(5, 12)
 	for (const box of el.querySelectorAll('.vstrip')) settle = playStrip(box)
@@ -796,7 +1189,6 @@ function refresh(direction = 0) {
 			el.querySelector('.sub')?.textContent.includes('brightest year'))
 	if (key === 'mate') paintMate(el)
 	if (key === 'rune') {
-		// The full reveal plays once; later visits open straight onto the result.
 		cancelFinale = playFinale(el, recap, {
 			instant: motion.matches || finaleSeen,
 			haptic,
@@ -818,12 +1210,12 @@ function refresh(direction = 0) {
 			[
 				{
 					opacity: 0,
-					transform: `translateX(${24 * direction}px)`,
-					filter: 'blur(6px)'
+					transform: `translateX(${22 * direction}px)`,
+					filter: 'blur(5px)'
 				},
 				{ opacity: 1, transform: 'none', filter: 'none' }
 			],
-			{ duration: 380, easing: 'cubic-bezier(.2,.72,.24,1)' }
+			{ duration: 360, easing: 'cubic-bezier(.2,.72,.24,1)' }
 		)
 	}
 	el.querySelectorAll('[data-mode]').forEach(b =>
@@ -845,10 +1237,11 @@ function refresh(direction = 0) {
 		})
 	)
 	$('.marks').replaceChildren(
-		...recap.keys.map((key, j) => {
+		...recap.keys.map((k, j) => {
 			const b = document.createElement('button')
-			b.setAttribute('aria-label', titles[key])
-			b.setAttribute('aria-current', j === pageIndex)
+			b.setAttribute('aria-label', titles[k])
+			if (j === pageIndex) b.setAttribute('aria-current', 'true')
+			else if (j < pageIndex) b.dataset.state = 'done'
 			b.innerHTML = '<i></i>'
 			b.onclick = () => go(j)
 			return b
@@ -861,6 +1254,7 @@ function refresh(direction = 0) {
 	)
 	$('#forward').setAttribute('aria-label', end ? 'Replay' : 'Next screen')
 }
+
 function go(n) {
 	if (!recap) return
 	const j = Math.max(0, Math.min(n, recap.keys.length - 1))
@@ -869,6 +1263,7 @@ function go(n) {
 	pageIndex = j
 	refresh(dir)
 }
+
 $('#back').onclick = () => go(pageIndex - 1)
 $('#forward').onclick = () =>
 	go(pageIndex === recap.keys.length - 1 ? 0 : pageIndex + 1)
@@ -876,10 +1271,7 @@ document.addEventListener('keydown', e => {
 	if (e.key === 'ArrowRight') go(pageIndex + 1)
 	if (e.key === 'ArrowLeft') go(pageIndex - 1)
 })
-/**
- * When a cubic-bezier(x1, y1, x2, y2) easing first reaches `value`, as a
- * fraction of the animation's duration.
- */
+
 function easingReaches(x1, y1, x2, y2, value) {
 	const at = (a, b, s) =>
 		3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3
@@ -892,14 +1284,13 @@ function easingReaches(x1, y1, x2, y2, value) {
 	}
 	return at(x1, x2, high)
 }
-// Matches the grow animation's easing in recap.css: the bar is all but full
-// a little before halfway, long before the animation formally ends.
 const BAR_TOP = easingReaches(0.2, 0.75, 0.2, 1, 0.95)
 
-// Columns knock a little snow off their tops, with a tine, the moment they reach full height.
+// Columns shake a puff of snow off their frosted caps, with a settle tine, as they land.
 $('.slide').addEventListener('animationstart', e => {
 	const bar = e.target
-	if (e.animationName !== 'grow' || !bar.matches('.well > i')) return
+	if (e.animationName !== 'grow' || !bar.matches('.pillar, .stack-pillar'))
+		return
 	const height = Number(bar.style.getPropertyValue('--h'))
 	if (!(height > 0)) return
 	const duration =
@@ -907,13 +1298,12 @@ $('.slide').addEventListener('animationstart', e => {
 	setTimeout(() => {
 		if (!bar.isConnected) return
 		const rect = bar.getBoundingClientRect(),
-			// The bar may still be a hair short of full; aim at its final top.
 			top = {
 				left: rect.left,
 				width: rect.width,
 				top: rect.bottom - bar.offsetHeight
 			}
-		snow.shake(top, Math.max(2, Math.min(9, Math.round(rect.width / 6))))
+		snow.shake(top, Math.max(3, Math.min(9, Math.round(rect.width / 6))))
 		sound.play(
 			'settle',
 			0,
@@ -922,14 +1312,20 @@ $('.slide').addEventListener('animationstart', e => {
 		)
 	}, duration * BAR_TOP)
 })
+
 $('.slide').addEventListener('click', e => {
 	const cell = e.target.closest?.('.months .grid i:not(.pad)')
 	if (cell) tapDay(cell)
 })
+
 let touch = null
 $('.slide').addEventListener(
 	'touchstart',
 	e => {
+		if (e.target.closest?.('.horizon-wrap')) {
+			touch = null
+			return
+		}
 		touch = [e.touches[0].clientX, e.touches[0].clientY]
 	},
 	{ passive: true }
@@ -970,8 +1366,8 @@ async function loadRecap() {
 	}
 	app.expand()
 	if (app.isVersionAtLeast('6.9')) {
-		app.setHeaderColor('#000000')
-		app.setBackgroundColor('#000000')
+		app.setHeaderColor('#080b11')
+		app.setBackgroundColor('#080b11')
 	}
 	try {
 		const response = await fetch('/api/recap', {
@@ -1007,10 +1403,13 @@ async function loadRecap() {
 			)
 			return
 		}
+		if (recap.mate)
+			for (const role of Object.keys(photoPaths)) loadMatePhoto(role)
 		refresh()
 		document.fonts?.ready.then(() => {
 			fitMonths()
 			underline()
+			drawStrips()
 		})
 	} catch {
 		$('.slide').inert = false
@@ -1021,6 +1420,7 @@ async function loadRecap() {
 		showMessage('Couldn’t load your recap', '', retry)
 	}
 }
+
 const speaker = 'M4 9.5h3.5L12 6v12l-4.5-3.5H4z',
 	soundButton = $('.sound')
 function paintSoundButton() {
@@ -1029,7 +1429,7 @@ function paintSoundButton() {
 	soundButton.innerHTML = icon(
 		speaker +
 			(sound.on
-				? 'M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11'
+				? 'M15.5 9a4.2 4.2 0 0 1 0 6M18.5 6.5a7.8 7.8 0 0 1 0 11'
 				: 'M16 9.5l5 5M21 9.5l-5 5')
 	)
 }
@@ -1040,6 +1440,7 @@ soundButton.onclick = () => {
 }
 paintSoundButton()
 sound.autostart()
+initGrain()
 startAurora($('.aurora'), motion)
 const stars = startStars($('.stars'), motion)
 const snow = startSnow($('.snow'), motion)

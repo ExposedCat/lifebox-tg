@@ -5,9 +5,10 @@ const recap = days => buildRecap({ year: 2024, days })
 
 test('stretches respect gaps, next-day screens require pairs and sparse years stay short', () => {
 	expect(recap([null, 0]).keys).toEqual(['cal'])
-	expect(recap([1, null, -1]).keys).toEqual(['cal', 'mix'])
+	expect(recap([1, null, -1]).keys).toEqual(['lights', 'cal', 'mix'])
 	const result = recap([1, 2, null, -1, 0])
 	expect(result.keys).toEqual([
+		'lights',
 		'cal',
 		'stretch0',
 		'stretch1',
