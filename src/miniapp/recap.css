@@ -1209,7 +1209,7 @@ h1 {
 	display: flex;
 	flex-direction: column;
 	justify-content: space-between;
-	gap: clamp(14px, 2.4vh, 24px);
+	gap: clamp(8px, 1.5vh, 20px);
 }
 
 .rune-head {
@@ -1289,10 +1289,10 @@ h1 {
 }
 
 .rune-ring {
-	width: clamp(200px, 56vw, 248px);
+	width: min(52vw, 25vh, 232px);
 	height: auto;
 	overflow: visible;
-	margin-block: -4px;
+	margin-block: -6px;
 	opacity: 0;
 	transform: scale(0.88);
 }
@@ -1440,12 +1440,12 @@ h1 {
 
 .mini-aurora {
 	width: 100%;
-	height: 56px;
+	height: clamp(32px, 5.2vh, 54px);
 	display: block;
 }
 
 .rune-foot .stats {
-	margin-top: 14px;
+	margin-top: clamp(8px, 1.4vh, 14px);
 }
 
 /* =========================================================
@@ -1534,27 +1534,52 @@ h1 {
 	}
 }
 
-@media (max-height: 680px) {
+@media (max-height: 700px) {
+	.marks {
+		padding-top: 8px;
+	}
+	.slide {
+		padding-block: 4px 6px;
+	}
+	.control {
+		padding-block: 4px 8px;
+	}
+	.arrows button {
+		height: 44px;
+	}
 	.cols-stage {
-		min-height: 170px;
+		min-height: 165px;
 	}
 	.portraits .avatar {
 		width: 72px;
 	}
-	.rune-ring {
-		width: 184px;
+	.eyebrow {
+		margin-bottom: 6px;
+	}
+	.q-num {
+		font-size: 21px;
+	}
+	.stats dd {
+		font-size: clamp(23px, 6.2vw, 28px);
+	}
+	.stats dt {
+		margin-top: 3px;
+		font-size: 14px;
 	}
 	.mini-aurora {
-		height: 42px;
+		height: 32px;
 	}
 }
 
 @media (max-height: 600px) {
 	.marks {
-		padding-top: 6px;
+		padding-top: 5px;
 	}
 	.control {
-		padding-block: 0 4px;
+		padding-block: 2px 4px;
+	}
+	.arrows button {
+		height: 40px;
 	}
 	.mini-aurora {
 		display: none;

@@ -123,8 +123,8 @@ function synthesizeString(
 	// Lower strings ring longer; higher strings decay more intimately.
 	const baseDecay =
 		0.9945 + Math.min(0.0042, (140 / Math.max(80, freq)) * 0.0022)
-	const damp = Math.min(0.9988, baseDecay)
-	const blend = 0.34 + brightness * 0.32
+	const damp = Math.min(0.9984, baseDecay)
+	const blend = 0.18 + brightness * 0.24
 	let ptr = 0,
 		prev = 0
 
@@ -190,7 +190,7 @@ function synthesizeReversedChord(ctx, notes, duration = 2.2) {
 	notes.forEach(([midiNote, pan, level], idx) => {
 		const str = synthesizeString(ctx, midi(midiNote), {
 			duration,
-			brightness: 0.42,
+			brightness: 0.22,
 			pickPos: 0.27,
 			seed: 200 + idx * 13
 		}).getChannelData(0)
@@ -299,9 +299,9 @@ export function engine(ctx) {
 		ceiling = ctx.createWaveShaper()
 
 	master.gain.value = 0
-	// Gentle analog tape warmth roll-off above 6.8 kHz (never harsh or digital).
+	// Warm muted-felt roll-off above 2.5 kHz — silky, intimate, never bright or ringy.
 	tone.type = 'lowpass'
-	tone.frequency.value = 6800
+	tone.frequency.value = 2500
 	tone.Q.value = 0.5
 
 	compressor.threshold.value = -14
@@ -359,7 +359,7 @@ export function engine(ctx) {
 		musicTone = ctx.createBiquadFilter(),
 		musicHall = ctx.createGain()
 	musicTone.type = 'lowpass'
-	musicTone.frequency.value = 3200
+	musicTone.frequency.value = 1750
 	musicTone.Q.value = 0.55
 	musicHall.gain.value = 0.48
 	music.connect(musicTone)
@@ -533,21 +533,20 @@ export function engine(ctx) {
 		mood(at, m) {
 			mood = Math.max(-1, Math.min(1, m))
 			musicTone.frequency.cancelScheduledValues(at)
-			musicTone.frequency.setTargetAtTime(2800 + mood * 1100, at, 0.5)
+			musicTone.frequency.setTargetAtTime(1750 + mood * 550, at, 0.5)
 		},
 
 		/**
-		 * One spacious 4.8-second acoustic bar: just a few real plucked nylon/harp
-		 * strings breathing in a dark wooden room (no MIDI synth organ wall!).
+		 * One spacious 4.8-second acoustic bar: just a few soft thumb-muted strings
+		 * breathing quietly in a dark wooden room.
 		 */
 		bar(at, index) {
 			const phrase = PHRASES[index % PHRASES.length]
-			const bright = 0.32 + mood * 0.1
+			const bright = 0.18 + mood * 0.06
 			for (const [offset, note, vel, panPos] of phrase) {
-				// Human finger rubato (±18ms)
 				const jitter = offset === 0 ? 0 : (Math.random() - 0.5) * 0.036
 				pluck(at + offset + jitter, midi(note), {
-					gain: 0.14 * vel,
+					gain: 0.09 * vel,
 					pan: panPos,
 					bright,
 					background: true
@@ -558,108 +557,107 @@ export function engine(ctx) {
 		/** Screen transition: whisper-quiet matte card brush + one dry wooden tap. */
 		turn(at, direction = 1) {
 			brush(at, {
-				fromHz: direction > 0 ? 520 : 1050,
-				toHz: direction > 0 ? 1050 : 520,
-				dur: 0.1,
-				gain: 0.028,
+				fromHz: direction > 0 ? 480 : 920,
+				toHz: direction > 0 ? 920 : 480,
+				dur: 0.095,
+				gain: 0.022,
 				pan: direction * 0.18
 			})
 			woodTap(at + 0.015, {
-				freq: direction > 0 ? 310 : 245,
-				gain: 0.055,
-				dur: 0.024,
+				freq: direction > 0 ? 290 : 230,
+				gain: 0.042,
+				dur: 0.022,
 				pan: direction * 0.12
 			})
 		},
 
-		/** Counter tick: ultra-crisp, quiet mechanical wood tick (no chime spam). */
+		/** Counter tick: ultra-crisp, quiet mechanical wood tick. */
 		tick(at, progress) {
 			woodTap(at, {
-				freq: 420 + progress * 240,
-				gain: 0.032,
-				dur: 0.014
+				freq: 360 + progress * 180,
+				gain: 0.022,
+				dur: 0.013
 			})
 		},
 
-		/** Counter lands: two gentle plucked acoustic strings (open fifth). */
+		/** Counter lands: two soft muted acoustic strings (open fifth). */
 		land(at) {
-			pluck(at, midi(62), { gain: 0.11, pan: -0.18, bright: 0.45, hall: 0.45 })
+			pluck(at, midi(62), { gain: 0.068, pan: -0.18, bright: 0.22, hall: 0.42 })
 			pluck(at + 0.055, midi(69), {
-				gain: 0.095,
+				gain: 0.056,
 				pan: 0.18,
-				bright: 0.42,
-				hall: 0.45
+				bright: 0.2,
+				hall: 0.42
 			})
 		},
 
 		/** Toggle click: clean, crisp wooden pebble click. */
 		click(at) {
-			woodTap(at, { freq: 360, gain: 0.08, dur: 0.02 })
+			woodTap(at, { freq: 320, gain: 0.06, dur: 0.019 })
 		},
 
-		/** Calendar day tap / aurora scrub: intimate plucked string at rating pitch. */
+		/** Calendar day tap / aurora scrub: soft muted string at rating pitch. */
 		tap(at, value) {
 			if (value === null) {
-				woodTap(at, { freq: 210, gain: 0.06, dur: 0.022 })
+				woodTap(at, { freq: 190, gain: 0.048, dur: 0.02 })
 			} else {
 				pluck(at, ratingPitch(value), {
-					gain: 0.14,
-					bright: 0.48,
-					hall: 0.32,
-					room: 0.18
+					gain: 0.082,
+					bright: 0.24,
+					hall: 0.28,
+					room: 0.16
 				})
 			}
 		},
 
-		/** Melody note (calendar / streak trace): soft finger-plucked string. */
+		/** Melody note (streak trace): quiet muted finger-plucked string. */
 		note(at, frequency, pan = 0) {
 			pluck(at, frequency, {
-				gain: 0.1,
+				gain: 0.046,
 				pan,
-				bright: 0.42,
-				hall: 0.36,
-				room: 0.12
+				bright: 0.18,
+				hall: 0.3,
+				room: 0.1
 			})
 		},
 
-		/** Column settles & shakes snow: damped wooden kalimba pluck + whisper powder puff. */
+		/** Column settles & shakes snow: soft damped wood tap + whisper powder puff. */
 		settle(at, height, pan = 0) {
-			pluck(at, pitch(5 + Math.round(height * 6)), {
-				gain: 0.075,
-				pan,
-				bright: 0.36,
-				hall: 0.2,
-				room: 0.22
+			woodTap(at, {
+				freq: 220 + height * 160,
+				gain: 0.032,
+				dur: 0.022,
+				pan
 			})
 			brush(at + 0.004, {
-				fromHz: 2400 + height * 600,
-				toHz: 1500,
-				dur: 0.05,
-				gain: 0.011,
+				fromHz: 1900 + height * 500,
+				toHz: 1100,
+				dur: 0.045,
+				gain: 0.008,
 				pan
 			})
 		},
 
-		/** Brightest moments: delicate strummed acoustic harp harmonics across stereo. */
+		/** Brightest moments: gentle muted acoustic arpeggio across stereo. */
 		shimmer(at) {
-			;[62, 66, 69, 74, 76, 81].forEach((n, i) =>
-				pluck(at + i * 0.065, midi(n), {
-					gain: 0.095,
-					pan: -0.45 + i * 0.18,
-					bright: 0.56,
-					hall: 0.58
+			;[62, 66, 69, 74, 76].forEach((n, i) =>
+				pluck(at + i * 0.075, midi(n), {
+					gain: 0.054,
+					pan: -0.4 + i * 0.2,
+					bright: 0.26,
+					hall: 0.52
 				})
 			)
 		},
 
-		/** Closing chord: unhurried strummed open Dmaj9 nylon harp chord. */
+		/** Closing chord: quiet warm strummed Dmaj9 nylon chord. */
 		resolve(at) {
-			;[50, 57, 62, 66, 69, 76].forEach((n, i) =>
-				pluck(at + i * 0.06, midi(n), {
-					gain: i === 0 ? 0.13 : 0.095,
-					pan: -0.35 + i * 0.14,
-					bright: 0.46,
-					hall: 0.62
+			;[50, 57, 62, 66, 69, 74].forEach((n, i) =>
+				pluck(at + i * 0.065, midi(n), {
+					gain: i === 0 ? 0.085 : 0.06,
+					pan: -0.32 + i * 0.13,
+					bright: 0.22,
+					hall: 0.58
 				})
 			)
 		},
@@ -699,7 +697,7 @@ export function engine(ctx) {
 				revGain = ctx.createGain()
 			revSrc.buffer = reversedGather
 			revSrc.playbackRate.value = reversedGather.duration / (breakAt - at)
-			revGain.gain.value = 0.48
+			revGain.gain.value = 0.36
 			revSrc.connect(revGain).connect(cue)
 			revSrc.start(at)
 			revSrc.stop(breakAt + 0.02)
@@ -767,23 +765,22 @@ export function engine(ctx) {
 			// Subtle wooden body resonance under the impact
 			woodTap(at, { freq: 155, gain: 0.09, dur: 0.045 })
 
-			// 2. Full, resonant acoustic harp/guitar strum (Dmaj9 open voicing)
+			// 2. Warm, dark resonant acoustic harp/guitar strum (Dmaj9 open voicing)
 			const chord = [
-				[50, -0.32, 0.17, 0.44],
-				[57, 0.24, 0.14, 0.46],
-				[62, -0.14, 0.14, 0.5],
-				[66, 0.36, 0.13, 0.52],
-				[69, -0.44, 0.12, 0.56],
-				[76, 0.18, 0.11, 0.58],
-				[81, 0.48, 0.09, 0.6]
+				[50, -0.3, 0.12, 0.22],
+				[57, 0.22, 0.095, 0.24],
+				[62, -0.14, 0.09, 0.25],
+				[66, 0.32, 0.082, 0.26],
+				[69, -0.38, 0.072, 0.28],
+				[74, 0.18, 0.06, 0.28]
 			]
 			chord.forEach(([n, p, g, br], i) => {
-				pluck(at + i * 0.026, midi(n), {
+				pluck(at + i * 0.032, midi(n), {
 					gain: g,
 					pan: p,
 					bright: br,
-					hall: 0.65,
-					room: 0.15
+					hall: 0.62,
+					room: 0.14
 				})
 			})
 		}
@@ -791,8 +788,8 @@ export function engine(ctx) {
 }
 
 const KEY = 'wrapped-sound'
-// Balanced for phone speakers (~ -16 LUFS integrated, true peak < -1.5 dBFS).
-const LEVEL = 2.15
+// Gentle, non-fatiguing volume for both phone speakers and desktop headphones.
+const LEVEL = 1.45
 let ctx = null,
 	voices = null,
 	on = true,

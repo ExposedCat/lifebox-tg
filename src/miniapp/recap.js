@@ -8,7 +8,7 @@ import {
 	weekdays
 } from './metrics.js'
 import { startSnow } from './snow.js'
-import { averagePitch, ratingPitch, sound } from './sound.js'
+import { ratingPitch, sound } from './sound.js'
 import { startStars } from './stars.js'
 
 const $ = q => document.querySelector(q)
@@ -510,7 +510,7 @@ function playStrip(box) {
 	const left = Number(box.dataset.from),
 		points = recap.days.slice(left, Number(box.dataset.to) + 1),
 		pace = dotPace(points.length),
-		every = Math.ceil(45 / pace)
+		every = Math.max(1, Math.ceil(130 / pace))
 	points.forEach((v, j) => {
 		if (v === null || j % every) return
 		sound.play('note', (120 + j * pace) / 1000, ratingPitch(v), v / -4)
@@ -1063,18 +1063,6 @@ function flare(delay = 0, sparkle = true) {
 	}, delay * 1000)
 }
 
-function playYear() {
-	recap.monthly.forEach((values, m) => {
-		if (values.length)
-			sound.play(
-				'note',
-				0.06 + m * 0.06,
-				averagePitch(mean(values)),
-				-0.6 + m * 0.11
-			)
-	})
-}
-
 function tapDay(cell) {
 	const value = cell.dataset.v === '' ? null : Number(cell.dataset.v)
 	sound.play('tap', 0, value)
@@ -1183,7 +1171,6 @@ function refresh(direction = 0) {
 	}
 	let settle = 0
 	if (key === 'lights') {
-		playYear()
 		snow.fall(5, 10)
 	} else if (key === 'cal' && recap.values.length > 1) {
 		snow.fall(4, 8)
