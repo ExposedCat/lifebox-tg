@@ -1,4 +1,3 @@
-import { startAurora } from './aurora.js'
 import { finaleScreen, playFinale } from './finale.js'
 import {
 	NO_POLL_DAYS,
@@ -186,9 +185,9 @@ function initLights(root) {
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 		ctx.clearRect(0, 0, w, h)
 
-		const pl = 34,
+		const pl = 38,
 			pr = 18
-		const midY = h * 0.49
+		const midY = h * 0.48
 		const maxAmp = h * 0.37
 
 		for (let s = 0; s < 32; s++) {
@@ -216,10 +215,10 @@ function initLights(root) {
 			ctx.stroke()
 			ctx.setLineDash([])
 			ctx.fillStyle =
-				v === 0 ? 'rgba(246,248,251,0.74)' : 'rgba(246,248,251,0.44)'
-			ctx.font = '600 12px "Plus Jakarta Sans", -apple-system, sans-serif'
+				v === 0 ? 'rgba(246,248,251,0.78)' : 'rgba(246,248,251,0.48)'
+			ctx.font = '600 14px "Plus Jakarta Sans", -apple-system, sans-serif'
 			ctx.textAlign = 'right'
-			ctx.fillText(lbl, pl - 8, y + 4)
+			ctx.fillText(lbl, pl - 8, y + 5)
 		}
 
 		const yearDays = Math.max(
@@ -251,8 +250,8 @@ function initLights(root) {
 		}
 
 		ctx.globalCompositeOperation = 'source-over'
-		ctx.fillStyle = 'rgba(246,248,251,0.48)'
-		ctx.font = '600 12px "Plus Jakarta Sans", -apple-system, sans-serif'
+		ctx.fillStyle = 'rgba(246,248,251,0.54)'
+		ctx.font = '600 14px "Plus Jakarta Sans", -apple-system, sans-serif'
 		ctx.textAlign = 'center'
 		for (let m = 0; m < 12; m += 2) {
 			const mx = pl + ((m + 0.5) / 12) * (w - pl - pr)
@@ -272,7 +271,7 @@ function initLights(root) {
 
 	function scrub(clientX) {
 		const rect = wrap.getBoundingClientRect()
-		const pl = 34,
+		const pl = 38,
 			pr = 18
 		const frac = Math.max(
 			0,
@@ -350,8 +349,59 @@ function initLights(root) {
 }
 
 /**
- * Horizontal Light-Beam Wave for streak screens: smooth Catmull-Rom wave with
- * colored vertical light beams connecting each rated day back to the 0 horizon.
+ * Monotone cubic Hermite spline (Fritsch-Carlson) so mood waves stay smooth
+ * and never overshoot +2 / +1 / 0 / −1 / −2 levels.
+ */
+function monotonePath(pts, reverse = false) {
+	const seq = reverse ? [...pts].reverse() : pts
+	if (!seq.length) return ''
+	if (seq.length === 1)
+		return `M${seq[0][0].toFixed(1)} ${seq[0][1].toFixed(1)}`
+	const n = seq.length
+	const dx = [],
+		dy = [],
+		sec = []
+	for (let i = 0; i < n - 1; i++) {
+		dx[i] = seq[i + 1][0] - seq[i][0]
+		dy[i] = seq[i + 1][1] - seq[i][1]
+		sec[i] = dx[i] ? dy[i] / dx[i] : 0
+	}
+	const m = new Array(n).fill(0)
+	m[0] = sec[0]
+	m[n - 1] = sec[n - 2]
+	for (let i = 1; i < n - 1; i++) {
+		m[i] = sec[i - 1] * sec[i] <= 0 ? 0 : (sec[i - 1] + sec[i]) / 2
+	}
+	for (let i = 0; i < n - 1; i++) {
+		if (!sec[i]) {
+			m[i] = 0
+			m[i + 1] = 0
+			continue
+		}
+		const a = m[i] / sec[i],
+			b = m[i + 1] / sec[i],
+			s = Math.hypot(a, b)
+		if (s > 3) {
+			const t = 3 / s
+			m[i] = t * a * sec[i]
+			m[i + 1] = t * b * sec[i]
+		}
+	}
+	let d = `M${seq[0][0].toFixed(1)} ${seq[0][1].toFixed(1)}`
+	for (let i = 0; i < n - 1; i++) {
+		const h = dx[i] / 3
+		const c1x = seq[i][0] + h,
+			c1y = seq[i][1] + m[i] * h,
+			c2x = seq[i + 1][0] - h,
+			c2y = seq[i + 1][1] - m[i + 1] * h
+		d += ` C${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${seq[i + 1][0].toFixed(1)} ${seq[i + 1][1].toFixed(1)}`
+	}
+	return d
+}
+
+/**
+ * Horizontal Light-Beam Wave for streak screens: colored vertical light beams
+ * rising/dropping from the 0 horizon + crisp colored dots + delicate hairline trace.
  */
 const strip = (left, right) =>
 	`<div class="beam-stage vstrip" data-from="${left}" data-to="${right}" role="img" aria-label="Daily ratings ${range(left, right)}"></div>`
@@ -363,44 +413,31 @@ function drawStrip(box) {
 		W = box.clientWidth,
 		H = box.clientHeight
 	if (!W || !H) return
-	const pl = 38,
+	const pl = 42,
 		pr = 20,
-		pt = 20,
-		pb = 34,
+		pt = 22,
+		pb = 36,
 		n = points.length,
 		x = i => pl + (n > 1 ? (i / (n - 1)) * (W - pl - pr) : (W - pl - pr) / 2),
 		y = v => pt + ((2 - v) / 4) * (H - pt - pb),
 		y0 = y(0),
 		pace = dotPace(n),
-		beamW = Math.max(2, Math.min(5.5, (W - pl - pr) / Math.max(n * 3.8, 18))),
-		dotR = Math.max(2.4, Math.min(4.6, (W - pl - pr) / Math.max(n * 4.5, 22)))
+		beamW = Math.max(2.6, Math.min(6, (W - pl - pr) / Math.max(n * 2.4, 16))),
+		dotR = Math.max(2.6, Math.min(4.8, (W - pl - pr) / Math.max(n * 3.8, 20))),
+		traceW = n > 20 ? 1.15 : 1.45
 
 	const pts = []
 	points.forEach((v, i) => {
 		if (v !== null) pts.push([x(i), y(v), v, i])
 	})
 
-	let pathD = ''
-	if (pts.length > 1) {
-		pathD = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`
-		for (let i = 0; i < pts.length - 1; i++) {
-			const p0 = pts[Math.max(0, i - 1)],
-				p1 = pts[i],
-				p2 = pts[i + 1],
-				p3 = pts[Math.min(pts.length - 1, i + 2)]
-			const c1x = p1[0] + (p2[0] - p0[0]) / 6,
-				c1y = Math.max(pt, Math.min(H - pb, p1[1] + (p2[1] - p0[1]) / 6)),
-				c2x = p2[0] - (p3[0] - p1[0]) / 6,
-				c2y = Math.max(pt, Math.min(H - pb, p2[1] - (p3[1] - p1[1]) / 6))
-			pathD += ` C${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`
-		}
-	}
+	const pathD = pts.length > 1 ? monotonePath(pts) : ''
 
 	const grid = [2, 1, 0, -1, -2]
 		.map(
 			v =>
-				`<line x1="${pl}" x2="${W - pr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="${v === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.055)'}" ${v === 0 ? '' : 'stroke-dasharray="3 5"'}/>
-				<text class="axis" x="${pl - 10}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${signed(v)}</text>`
+				`<line x1="${pl}" x2="${W - pr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="${v === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.06)'}" ${v === 0 ? '' : 'stroke-dasharray="3 5"'}/>
+				<text class="axis" x="${pl - 10}" y="${(y(v) + 5).toFixed(1)}" text-anchor="end">${signed(v)}</text>`
 		)
 		.join('')
 
@@ -410,8 +447,8 @@ function drawStrip(box) {
 			if (v === 0) return ''
 			const col = labelColor(v)
 			return `<linearGradient id="${uid}_${j}" gradientUnits="userSpaceOnUse" x1="${px.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${px.toFixed(1)}" y2="${py.toFixed(1)}">
-				<stop offset="0%" stop-color="${col}" stop-opacity="0.06"/>
-				<stop offset="100%" stop-color="${col}" stop-opacity="0.65"/>
+				<stop offset="0%" stop-color="${col}" stop-opacity="0.10"/>
+				<stop offset="100%" stop-color="${col}" stop-opacity="0.78"/>
 			</linearGradient>`
 		})
 		.join('')
@@ -427,7 +464,7 @@ function drawStrip(box) {
 	const dots = pts
 		.map(
 			([px, py, v, j]) =>
-				`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${dotR.toFixed(1)}" fill="${labelColor(v)}" stroke="#080b11" stroke-width="2" style="--t:${120 + j * pace}ms"><title>${formatDay(left + j)} · ${signed(v)}</title></circle>`
+				`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${dotR.toFixed(1)}" fill="${labelColor(v)}" stroke="#080b11" stroke-width="1.6" style="--t:${120 + j * pace}ms"><title>${formatDay(left + j)} · ${signed(v)}</title></circle>`
 		)
 		.join('')
 
@@ -457,7 +494,7 @@ function drawStrip(box) {
 		<defs>${defs}</defs>
 		${grid}
 		${beams}
-		${pathD ? `<path class="trace" d="${pathD}" fill="none" stroke="rgba(255,255,255,0.84)" stroke-width="2.4" stroke-linecap="round"/>` : ''}
+		${pathD ? `<path class="trace" d="${pathD}" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="${traceW}" stroke-linecap="round"/>` : ''}
 		${dots}
 		${xLabels}
 	</svg>`
@@ -758,7 +795,7 @@ const mixRibbon = counts =>
 		)
 		.join('')}</div>`
 
-/** Smooth cubic Bezier path helper for contiguous non-null runs. */
+/** Monotone cubic path helper for contiguous non-null runs. */
 function smoothRuns(values, x, y, reverse = false) {
 	const runs = []
 	let cur = []
@@ -769,35 +806,20 @@ function smoothRuns(values, x, y, reverse = false) {
 		} else cur.push([x(i), y(v), i])
 	})
 	if (cur.length) runs.push(cur)
-	const build = pts => {
-		const seq = reverse ? [...pts].reverse() : pts
-		if (seq.length === 1)
-			return `M${seq[0][0].toFixed(1)} ${seq[0][1].toFixed(1)}`
-		let d = `M${seq[0][0].toFixed(1)} ${seq[0][1].toFixed(1)}`
-		for (let i = 0; i < seq.length - 1; i++) {
-			const p0 = seq[Math.max(0, i - 1)],
-				p1 = seq[i],
-				p2 = seq[i + 1],
-				p3 = seq[Math.min(seq.length - 1, i + 2)]
-			const c1x = p1[0] + (p2[0] - p0[0]) / 6,
-				c1y = p1[1] + (p2[1] - p0[1]) / 6,
-				c2x = p2[0] - (p3[0] - p1[0]) / 6,
-				c2y = p2[1] - (p3[1] - p1[1]) / 6
-			d += ` C${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`
-		}
-		return d
+	return {
+		paths: runs.map(pts => monotonePath(pts, reverse)),
+		points: runs.flat()
 	}
-	return { paths: runs.map(build), points: runs.flat() }
 }
 
 /** Twin Aurora Rhythm: smooth dual curves + seamless luminous connecting ribbon. */
 function mateMonths(mine, theirs) {
-	const W = 352,
-		H = 188,
+	const W = 360,
+		H = 224,
 		pl = 22,
 		pr = 22,
-		pt = 14,
-		pb = 28
+		pt = 16,
+		pb = 32
 	const valid = [...mine, ...theirs].filter(v => v !== null)
 	const lo = Math.min(-0.9, ...valid) - 0.15,
 		hi = Math.max(0.9, ...valid) + 0.15
@@ -1027,13 +1049,7 @@ function moodOf(key) {
 	return clamp(mean(recap.values))
 }
 
-const aurora = { hue: 0, glow: 1 }
-const auroraFilter = (glow = aurora.glow) =>
-	`hue-rotate(${aurora.hue}deg) brightness(${glow})`
 function setMood(m) {
-	aurora.hue = m >= 0 ? 110 * (1 - m) ** 2 : 110 + 80 * -m
-	aurora.glow = m < 0 ? 1 + 0.25 * m : 1
-	$('.aurora').style.filter = auroraFilter()
 	sound.mood(m)
 }
 
@@ -1044,15 +1060,6 @@ function flare(delay = 0, sparkle = true) {
 			haptic('notify', 'success')
 			snow.fall(6, 22)
 		}
-		if (motion.matches) return
-		$('.aurora').animate(
-			[
-				{ filter: auroraFilter() },
-				{ filter: auroraFilter(aurora.glow * 1.9), offset: 0.25 },
-				{ filter: auroraFilter() }
-			],
-			{ duration: 2200, easing: 'ease-out' }
-		)
 	}, delay * 1000)
 }
 
@@ -1441,7 +1448,6 @@ soundButton.onclick = () => {
 paintSoundButton()
 sound.autostart()
 initGrain()
-startAurora($('.aurora'), motion)
 const stars = startStars($('.stars'), motion)
 const snow = startSnow($('.snow'), motion)
 loadRecap()

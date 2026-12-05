@@ -244,7 +244,7 @@ test('the recap API remembers shared photos and serves both avatars through sign
 							}
 						})
 					return new Response(url.pathname.split('/').at(-1), {
-						headers: { 'Content-Type': 'image/jpeg' }
+						headers: { 'Content-Type': 'application/octet-stream' }
 					})
 				},
 				{ preconnect: realFetch.preconnect }

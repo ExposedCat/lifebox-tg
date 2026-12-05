@@ -13,11 +13,29 @@ const cache = new Map<
 	}
 >()
 
-async function download(url: string): Promise<Avatar | null> {
+function imageTypeForPath(path: string): string {
+	const lower = path.toLowerCase()
+	if (lower.endsWith('.png')) return 'image/png'
+	if (lower.endsWith('.webp')) return 'image/webp'
+	if (lower.endsWith('.gif')) return 'image/gif'
+	return 'image/jpeg'
+}
+
+async function download(
+	url: string,
+	fallbackType: string | null = null
+): Promise<Avatar | null> {
 	const response = await fetch(url, { signal: AbortSignal.timeout(8000) })
-	const type = response.headers.get('content-type') ?? 'image/jpeg'
-	if (!response.ok || !type.startsWith('image/')) return null
-	return { body: await response.arrayBuffer(), type }
+	if (!response.ok) return null
+	const header = response.headers.get('content-type')?.split(';')[0]?.trim()
+	const type = header?.startsWith('image/')
+		? header
+		: header === 'application/octet-stream' || !header
+			? fallbackType
+			: null
+	if (!type) return null
+	const body = await response.arrayBuffer()
+	return body.byteLength ? { body, type } : null
 }
 
 async function fromBot(token: string, userId: number) {
@@ -46,7 +64,10 @@ async function fromBot(token: string, userId: number) {
 		file_id: size.file_id
 	})
 	return file?.file_path
-		? download(`https://api.telegram.org/file/bot${token}/${file.file_path}`)
+		? download(
+				`https://api.telegram.org/file/bot${token}/${file.file_path}`,
+				imageTypeForPath(file.file_path)
+			)
 		: null
 }
 
