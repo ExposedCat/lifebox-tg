@@ -5,7 +5,7 @@ const recap = days => buildRecap({ year: 2024, days })
 
 test('stretches respect gaps, next-day screens require pairs and sparse years stay short', () => {
 	expect(recap([null, 0]).keys).toEqual(['cal'])
-	expect(recap([1, null, -1]).keys).toEqual(['lights', 'cal', 'mix'])
+	expect(recap([1, null, -1]).keys).toEqual(['lights', 'cal', 'mix', 'outro'])
 	const result = recap([1, 2, null, -1, 0])
 	expect(result.keys).toEqual([
 		'lights',
@@ -15,7 +15,8 @@ test('stretches respect gaps, next-day screens require pairs and sparse years st
 		'bright',
 		'mix',
 		'after0',
-		'after2'
+		'after2',
+		'outro'
 	])
 	expect(result.stretches).toEqual([
 		[0, 1],
@@ -58,10 +59,10 @@ test('weekday screens need eight ratings per weekday and collapse when even', ()
 	expect(week.usualest).toEqual([1, 2, 3, 4, 5])
 })
 
-test('short years get no rune; the rune screen comes last', () => {
+test('short years get no rune; the outro closes multi-day recaps after rune', () => {
 	expect(recap(Array(13).fill(1)).rune).toBeNull()
 	const result = recap(Array(20).fill(1))
-	expect(result.keys.at(-1)).toBe('rune')
+	expect(result.keys.slice(-2)).toEqual(['rune', 'outro'])
 })
 
 test('the score blends mood, kept up, steady and bounce-back', () => {
@@ -99,15 +100,15 @@ test('rare runes win over the mood and swings grid', () => {
 	expect(rune(Array(150).fill(1))).toBe('chron')
 })
 
-test('a Mood Mate adds the last screen, after the type', () => {
+test('a Mood Mate follows the type and precedes the outro', () => {
 	const mate = { name: 'Mate', shared: 3 }
 	expect(
-		buildRecap({ year: 2024, days: Array(20).fill(1), mate }).keys.slice(-2)
-	).toEqual(['rune', 'mate'])
-	expect(buildRecap({ year: 2024, days: [1, 0], mate }).keys.at(-1)).toBe(
-		'mate'
+		buildRecap({ year: 2024, days: Array(20).fill(1), mate }).keys.slice(-3)
+	).toEqual(['rune', 'mate', 'outro'])
+	expect(buildRecap({ year: 2024, days: [1, 0], mate }).keys.slice(-2)).toEqual(
+		['mate', 'outro']
 	)
-	expect(buildRecap({ year: 2024, days: Array(20).fill(1) }).keys.at(-1)).toBe(
-		'rune'
-	)
+	expect(
+		buildRecap({ year: 2024, days: Array(20).fill(1) }).keys.slice(-2)
+	).toEqual(['rune', 'outro'])
 })

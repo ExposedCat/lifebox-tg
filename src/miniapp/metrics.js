@@ -117,6 +117,7 @@ export function buildRecap({ year, days, history = [], mate = null }) {
 		values.length >= RUNE_MIN_DAYS ? readRune(year, days, next[0]) : null
 	if (rune) keys.push('rune')
 	if (mate && values.length) keys.push('mate')
+	if (values.length > 1) keys.push('outro')
 	return {
 		year,
 		days,

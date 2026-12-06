@@ -7,6 +7,7 @@ import {
 	sum,
 	weekdays
 } from './metrics.js'
+import { outroScreen, playOutro } from './outro.js'
 import { startSnow } from './snow.js'
 import { ratingPitch, sound } from './sound.js'
 import { startStars } from './stars.js'
@@ -83,7 +84,8 @@ const titles = {
 	month: 'Months',
 	year: 'Year over year',
 	rune: 'Your type',
-	mate: 'Mood Mate'
+	mate: 'Mood Mate',
+	outro: 'Next year'
 }
 
 let recap,
@@ -128,7 +130,7 @@ function initGrain() {
  */
 function columns(items, className = '') {
 	const cols = items.map((item, j) => {
-		const h = Math.max(0, Math.min(1, item.h)) * 0.92
+		const h = Math.max(0, Math.min(1, item.h))
 		const fill = item.segments
 			? `<i class="stack-pillar" style="--h:${h.toFixed(4)}">${item.segments
 					.map(([n, c]) => (n ? `<b style="flex:${n};--c:${c}"></b>` : ''))
@@ -982,7 +984,8 @@ function screen(key) {
 		month: monthScreen,
 		year: yearScreen,
 		rune: () => finaleScreen(recap),
-		mate: mateScreen
+		mate: mateScreen,
+		outro: () => outroScreen(recap)
 	}[key]()
 }
 
@@ -1030,7 +1033,7 @@ function haptic(kind, style) {
 const mean = values => (values.length ? sum(values) / values.length : 0)
 const clamp = x => Math.max(-1, Math.min(1, x))
 function moodOf(key) {
-	if (key === 'bright' || key === 'weekBest') return 1
+	if (key === 'bright' || key === 'weekBest' || key === 'outro') return 1
 	if (key === 'weekWorst') return -1
 	if (key === 'weekUsual') return 0
 	if (key.startsWith('stretch')) {
@@ -1152,6 +1155,7 @@ function refresh(direction = 0) {
 	cancelFinale?.()
 	cancelFinale = null
 	$('.finale-fx')?.remove()
+	$('.outro-fx')?.remove()
 	el.innerHTML = screen(key)
 	el.dataset.screen = screenKind
 	$('.device').dataset.screen = screenKind
@@ -1182,6 +1186,7 @@ function refresh(direction = 0) {
 		(key === 'year' &&
 			el.querySelector('.sub')?.textContent.includes('brightest year'))
 	if (key === 'mate') paintMate(el)
+	if (key === 'outro') cancelFinale = playOutro(el, recap, { motion })
 	if (key === 'rune') {
 		cancelFinale = playFinale(el, recap, {
 			instant: motion.matches || finaleSeen,

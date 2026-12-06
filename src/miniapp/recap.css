@@ -49,7 +49,7 @@ a:focus-visible {
 .device {
 	height: 100vh;
 	--vh: var(--tg-viewport-height, 100dvh);
-	height: var(--vh);
+	height: min(var(--vh), 100dvh);
 	position: relative;
 	isolation: isolate;
 	overflow: hidden;
@@ -57,12 +57,12 @@ a:focus-visible {
 	grid-template-rows: auto auto minmax(0, 1fr) auto;
 	background: var(--bg);
 	font-variant-numeric: tabular-nums;
-	padding-top: max(
-		env(safe-area-inset-top),
+	padding-top: calc(
+		max(env(safe-area-inset-top), var(--tg-safe-area-inset-top, 0px)) +
 		var(--tg-content-safe-area-inset-top, 0px)
 	);
-	padding-bottom: max(
-		env(safe-area-inset-bottom),
+	padding-bottom: calc(
+		max(env(safe-area-inset-bottom), var(--tg-safe-area-inset-bottom, 0px)) +
 		var(--tg-content-safe-area-inset-bottom, 0px)
 	);
 	padding-left: env(safe-area-inset-left);
@@ -230,6 +230,19 @@ a:focus-visible {
 		radial-gradient(
 			95% 46% at 80% 14%,
 			rgba(155, 140, 255, 0.22),
+			transparent 65%
+		);
+}
+
+.device[data-screen="outro"] .sky {
+	background: radial-gradient(
+			120% 52% at 50% 48%,
+			rgba(20, 92, 96, 0.28),
+			transparent 68%
+		),
+		radial-gradient(
+			90% 44% at 82% 18%,
+			rgba(96, 84, 210, 0.18),
 			transparent 65%
 		);
 }
@@ -775,10 +788,11 @@ h1 {
 	min-height: 220px;
 	display: flex;
 	flex-direction: column;
-	margin-top: clamp(16px, 2.8vh, 26px);
+	margin-top: clamp(14px, 2.2vh, 22px);
 }
 
 .cols {
+	--cap: 26px;
 	flex: 1;
 	min-height: 0;
 	display: flex;
@@ -792,14 +806,17 @@ h1 {
 }
 
 .cols.week {
+	--cap: 22px;
 	gap: clamp(6px, 2.2vw, 10px);
 }
 
 .cols.month {
+	--cap: 20px;
 	gap: clamp(4px, 1.4vw, 8px);
 }
 
 .cols.year {
+	--cap: 32px;
 	gap: clamp(16px, 5vw, 28px);
 	padding-inline: clamp(6px, 3vw, 18px);
 }
@@ -816,12 +833,12 @@ h1 {
 
 .pillar-track {
 	flex: 1;
+	min-height: 0;
 	width: 100%;
 	display: flex;
 	flex-direction: column;
 	justify-content: flex-end;
 	align-items: center;
-	padding-top: 30px;
 	position: relative;
 }
 
@@ -860,7 +877,7 @@ h1 {
 .pillar {
 	display: block;
 	width: 100%;
-	height: max(calc(var(--h) * 100%), 10px);
+	height: max(calc(var(--h) * (100% - var(--cap, 26px))), 10px);
 	border-radius: 10px 10px 3px 3px;
 	position: relative;
 	transform-origin: bottom;
@@ -889,7 +906,7 @@ h1 {
 
 .stack-pillar {
 	width: 100%;
-	height: max(calc(var(--h) * 100%), 10px);
+	height: max(calc(var(--h) * (100% - var(--cap, 26px))), 10px);
 	display: flex;
 	flex-direction: column-reverse;
 	gap: 2.5px;
@@ -1125,17 +1142,18 @@ h1 {
 }
 
 /* =========================================================
-   TYPE / RUNE — 4-QUADRANT ARC RING + BIG OPEN FOOTER
+   TYPE — 4-QUADRANT ARC RING + BOX UNBOX REVEAL
    ========================================================= */
 .finale-fx {
 	position: absolute;
 	inset: 0;
 	z-index: -1;
 	pointer-events: none;
+	overflow: hidden;
 }
 
 .finale-fx .veil,
-.finale-fx .gather {
+.finale-fx .unbox {
 	position: absolute;
 	inset: 0;
 	width: 100%;
@@ -1167,10 +1185,14 @@ h1 {
 	opacity: 1;
 }
 
+.finale-fx.fast .veil {
+	transition: none;
+}
+
 .finale-fx .bloom {
 	position: absolute;
-	left: var(--x, 50%);
-	top: var(--y, 50%);
+	left: 50%;
+	top: 52%;
 	width: 300px;
 	height: 300px;
 	margin: -150px 0 0 -150px;
@@ -1193,14 +1215,14 @@ h1 {
 @keyframes finale-bloom {
 	from {
 		opacity: 0;
-		transform: scale(0.25);
+		transform: translateY(16px) scale(0.25);
 	}
 	24% {
 		opacity: 0.52;
 	}
 	to {
 		opacity: 0;
-		transform: scale(2.2);
+		transform: translateY(-56px) scale(2.2);
 	}
 }
 
@@ -1218,14 +1240,14 @@ h1 {
 	align-items: flex-start;
 	gap: 12px;
 	opacity: 0;
-	transform: translateY(8px);
+	transform: translateY(112px) scale(0.9);
 }
 
 .finale.open .rune-head {
 	opacity: 1;
 	transform: none;
-	transition: opacity 0.65s ease, transform 0.75s
-		cubic-bezier(0.2, 0.75, 0.2, 1);
+	transition: opacity 0.72s ease 0.04s, transform 0.94s
+		cubic-bezier(0.16, 1, 0.3, 1) 0.04s;
 }
 
 .finale.fast .rune-head {
@@ -1237,31 +1259,50 @@ h1 {
 	color: #ffffff;
 }
 
+.finale .name.rare {
+	background: linear-gradient(
+		105deg,
+		#e4b95a 0%,
+		#f3d584 22%,
+		#e4b95a 38%,
+		#fff8df 50%,
+		#e4b95a 62%,
+		#f3d584 78%,
+		#e4b95a 100%
+	);
+	background-size: 300% 100%;
+	background-position: 100% 0;
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+}
+
+.finale.open .name.rare {
+	animation: rare-gold-glint 3.2s ease-in-out infinite;
+}
+
+@keyframes rare-gold-glint {
+	0%,
+	32% {
+		background-position: 100% 0;
+	}
+	64%,
+	100% {
+		background-position: 0% 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.finale.open .name.rare {
+		animation: none;
+		background-position: 50% 0;
+	}
+}
+
 .finale .line {
 	margin-top: 7px;
 	font-size: 16.5px;
 	color: var(--muted);
-}
-
-.rune-score-big {
-	text-align: right;
-	line-height: 1;
-	padding-top: 4px;
-	white-space: nowrap;
-}
-
-.rune-score-big b {
-	font-size: clamp(34px, 9vw, 42px);
-	font-weight: 800;
-	letter-spacing: -0.05em;
-	color: #ffffff;
-}
-
-.rune-score-big small {
-	font-size: 16px;
-	font-weight: 600;
-	color: rgba(246, 248, 251, 0.48);
-	margin-left: 2px;
 }
 
 .rune-center {
@@ -1274,37 +1315,55 @@ h1 {
 	gap: 4px;
 }
 
-.gather-status {
-	position: absolute;
-	left: 0;
-	right: 0;
-	bottom: 12px;
-	text-align: center;
-	font-size: 16px;
-	font-weight: 600;
-	color: rgba(246, 248, 251, 0.72);
+.ring-wrap {
+	position: relative;
+	display: grid;
+	place-items: center;
+	margin-block: -6px;
 	opacity: 0;
-	transition: opacity 0.4s ease;
-	pointer-events: none;
+	transform: translateY(104px) scale(0.84);
+}
+
+.finale.open .ring-wrap {
+	opacity: 1;
+	transform: none;
+	transition: opacity 0.74s ease 0.1s, transform 0.96s
+		cubic-bezier(0.16, 1, 0.3, 1) 0.1s;
+}
+
+.finale.fast .ring-wrap {
+	transition: none;
 }
 
 .rune-ring {
 	width: min(52vw, 25vh, 232px);
 	height: auto;
 	overflow: visible;
-	margin-block: -6px;
-	opacity: 0;
-	transform: scale(0.88);
+	display: block;
 }
 
-.finale.open .rune-ring {
-	opacity: 1;
-	transform: none;
-	transition: opacity 0.65s ease, transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+.ring-score {
+	position: absolute;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	line-height: 1;
+	pointer-events: none;
+	font-variant-numeric: tabular-nums;
 }
 
-.finale.fast .rune-ring {
-	transition: none;
+.ring-score b {
+	font-size: clamp(40px, 11vw, 52px);
+	font-weight: 800;
+	letter-spacing: -0.055em;
+	color: #ffffff;
+}
+
+.ring-score small {
+	margin-top: 4px;
+	font-size: 14px;
+	font-weight: 600;
+	color: rgba(246, 248, 251, 0.5);
 }
 
 .q-row {
@@ -1314,14 +1373,14 @@ h1 {
 	align-items: flex-end;
 	padding-inline: 4px;
 	opacity: 0;
-	transform: translateY(6px);
+	transform: translateY(84px);
 }
 
 .finale.open .q-row {
 	opacity: 1;
 	transform: none;
-	transition: opacity 0.65s ease 0.25s, transform 0.75s
-		cubic-bezier(0.2, 0.75, 0.2, 1) 0.25s;
+	transition: opacity 0.72s ease 0.18s, transform 0.92s
+		cubic-bezier(0.16, 1, 0.3, 1) 0.18s;
 }
 
 .finale.fast .q-row {
@@ -1363,16 +1422,6 @@ h1 {
 	margin-top: 2px;
 }
 
-.rune-ring .s1 {
-	stop-color: var(--c1);
-}
-.rune-ring .s2 {
-	stop-color: var(--c2);
-}
-.rune-ring .s3 {
-	stop-color: var(--c3);
-}
-
 .rune-ring .q-track {
 	fill: none;
 	stroke: rgba(255, 255, 255, 0.13);
@@ -1387,7 +1436,7 @@ h1 {
 	stroke-linecap: round;
 	stroke-dasharray: 100;
 	stroke-dashoffset: 100;
-	transition: stroke-dashoffset 1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s;
+	transition: stroke-dashoffset 1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.24s;
 }
 
 .finale.open .rune-ring .q-fill {
@@ -1398,40 +1447,16 @@ h1 {
 	transition: none;
 }
 
-.rune-ring .rune {
-	fill: none;
-	stroke: #ffffff;
-	stroke-width: 8.5;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-	filter: url(#rune-glow);
-}
-
-.rune-ring .rune path {
-	stroke-dasharray: 1;
-	stroke-dashoffset: 1;
-}
-
-.rune-ring .rune.carved path {
-	stroke-dashoffset: 0;
-	transition: stroke-dashoffset var(--d, 0.65s)
-		cubic-bezier(0.45, 0.05, 0.25, 1);
-}
-
-.finale.fast .rune-ring .rune.carved path {
-	transition: none;
-}
-
 .rune-foot {
 	opacity: 0;
-	transform: translateY(8px);
+	transform: translateY(72px);
 }
 
 .finale.open .rune-foot {
 	opacity: 1;
 	transform: none;
-	transition: opacity 0.7s ease 0.35s, transform 0.8s
-		cubic-bezier(0.2, 0.75, 0.2, 1) 0.35s;
+	transition: opacity 0.74s ease 0.26s, transform 0.92s
+		cubic-bezier(0.16, 1, 0.3, 1) 0.26s;
 }
 
 .finale.fast .rune-foot {
@@ -1445,7 +1470,93 @@ h1 {
 }
 
 .rune-foot .stats {
+	animation: none;
 	margin-top: clamp(8px, 1.4vh, 14px);
+}
+
+/* =========================================================
+   OUTRO — LIVING NORTHERN LIGHTS ("SEE YOU IN +2027")
+   ========================================================= */
+.outro-fx {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	z-index: -1;
+	pointer-events: none;
+	animation: fade-in 0.9s ease both;
+}
+
+.outro {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+}
+
+.outro-center {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	padding-bottom: clamp(16px, 5vh, 52px);
+}
+
+.outro-kicker {
+	font-size: clamp(17px, 4.5vw, 21px);
+	font-weight: 500;
+	letter-spacing: 0.015em;
+	color: rgba(246, 248, 251, 0.72);
+	text-shadow: 0 2px 18px rgba(4, 7, 14, 0.7);
+	animation: rise-in 0.6s 0.08s cubic-bezier(0.2, 0.75, 0.2, 1) both;
+}
+
+.outro-year {
+	margin-top: 6px;
+	font-size: clamp(84px, 24.5vw, 132px);
+	font-weight: 800;
+	line-height: 0.9;
+	letter-spacing: -0.06em;
+	font-variant-numeric: proportional-nums;
+	white-space: nowrap;
+	filter: drop-shadow(0 14px 38px rgba(4, 7, 14, 0.72));
+	animation: outro-hero 0.8s 0.16s cubic-bezier(0.2, 0.75, 0.2, 1) both;
+}
+
+.outro-plus {
+	display: inline-block;
+	transform: translateY(-0.04em);
+	margin-right: -0.03em;
+}
+
+.outro-plus2 {
+	background: linear-gradient(175deg, #f2fffd 0%, #56f3d8 42%, #1cc7aa 100%);
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	filter: drop-shadow(0 0 34px rgba(52, 222, 194, 0.45))
+		drop-shadow(0 0 10px rgba(52, 222, 194, 0.26));
+}
+
+.outro-rest {
+	background: linear-gradient(
+		180deg,
+		#ffffff 0%,
+		#edf4fc 56%,
+		rgba(210, 224, 244, 0.72) 100%
+	);
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+}
+
+@keyframes outro-hero {
+	from {
+		opacity: 0;
+		transform: translateY(16px) scale(0.94);
+	}
 }
 
 /* =========================================================
@@ -1454,7 +1565,7 @@ h1 {
 .control {
 	display: flex;
 	align-items: center;
-	padding-block: 6px 10px;
+	padding-block: 8px clamp(16px, 2.4vh, 26px);
 }
 
 .arrows {
@@ -1542,7 +1653,7 @@ h1 {
 		padding-block: 4px 6px;
 	}
 	.control {
-		padding-block: 4px 8px;
+		padding-block: 6px 12px;
 	}
 	.arrows button {
 		height: 44px;
@@ -1576,7 +1687,7 @@ h1 {
 		padding-top: 5px;
 	}
 	.control {
-		padding-block: 2px 4px;
+		padding-block: 4px 8px;
 	}
 	.arrows button {
 		height: 40px;
