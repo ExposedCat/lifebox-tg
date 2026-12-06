@@ -14,6 +14,9 @@ const FONT_STACK =
 
 const HISTORY_W = 1600
 const HISTORY_H = 840
+const HISTORY_SCALE = 1.6
+const HISTORY_OUT_W = Math.round(HISTORY_W * HISTORY_SCALE)
+const HISTORY_OUT_H = Math.round(HISTORY_H * HISTORY_SCALE)
 
 const SERIES_COLORS = [
 	'#34dec2',
@@ -75,8 +78,9 @@ function getHistoryBackdrop(spectrum: boolean): Canvas {
 	const cached = backdropCache.get(spectrum)
 	if (cached) return cached
 
-	const canvas = createCanvas(HISTORY_W, HISTORY_H)
+	const canvas = createCanvas(HISTORY_OUT_W, HISTORY_OUT_H)
 	const ctx = canvas.getContext('2d')
+	ctx.scale(HISTORY_SCALE, HISTORY_SCALE)
 
 	ctx.fillStyle = '#06080d'
 	ctx.fillRect(0, 0, HISTORY_W, HISTORY_H)
@@ -183,10 +187,11 @@ type BoardChartColumn = {
 
 async function generateChart(userDatasets: Dataset[], averagePoints: Point[]) {
 	const spectrum = userDatasets.length === 1
-	const canvas = createCanvas(HISTORY_W, HISTORY_H)
+	const canvas = createCanvas(HISTORY_OUT_W, HISTORY_OUT_H)
 	const ctx = canvas.getContext('2d')
 
 	ctx.drawImage(getHistoryBackdrop(spectrum), 0, 0)
+	ctx.scale(HISTORY_SCALE, HISTORY_SCALE)
 
 	// Unified sorted timeline across all users (falls back to average dates if empty).
 	const dateMap = new Map<string, Date>()
@@ -439,16 +444,6 @@ async function generateChart(userDatasets: Dataset[], averagePoints: Point[]) {
 			ctx.save()
 			traceSmooth(ctx, pts)
 			ctx.strokeStyle = strokeStyle
-			ctx.lineWidth = 10
-			ctx.globalAlpha = 0.16
-			ctx.lineCap = 'round'
-			ctx.lineJoin = 'round'
-			ctx.stroke()
-			ctx.restore()
-
-			ctx.save()
-			traceSmooth(ctx, pts)
-			ctx.strokeStyle = strokeStyle
 			ctx.lineWidth = spectrum ? 5 : 4.4
 			ctx.lineCap = 'round'
 			ctx.lineJoin = 'round'
@@ -458,12 +453,6 @@ async function generateChart(userDatasets: Dataset[], averagePoints: Point[]) {
 
 		// Clean endpoint dot (zero bead clutter).
 		ctx.save()
-		ctx.fillStyle = s.color
-		ctx.globalAlpha = 0.26
-		ctx.beginPath()
-		ctx.arc(lastPt[0], lastPt[1], 14, 0, Math.PI * 2)
-		ctx.fill()
-		ctx.globalAlpha = 1
 		ctx.fillStyle = s.color
 		ctx.beginPath()
 		ctx.arc(lastPt[0], lastPt[1], 6.8, 0, Math.PI * 2)
@@ -504,7 +493,7 @@ async function generateChart(userDatasets: Dataset[], averagePoints: Point[]) {
 		ctx.fillText(formatSigned(b.value), HISTORY_W - padR + 20, b.y)
 	}
 
-	return await canvas.encode('jpeg', 94)
+	return await canvas.encode('jpeg', 98)
 }
 
 async function generateBoardsChart(columns: BoardChartColumn[]) {

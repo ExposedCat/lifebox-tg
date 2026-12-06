@@ -11,7 +11,7 @@ test('renders history and a board with a centered heading over each column', asy
 	const history = await loadImage(
 		await generateChart([{ userId: 1, label: 'Анна', points }], points)
 	)
-	expect([history.width, history.height]).toEqual([1600, 840])
+	expect([history.width, history.height]).toEqual([2560, 1344])
 	const hctx = createCanvas(history.width, history.height).getContext('2d')
 	hctx.drawImage(history, 0, 0)
 	const corner = hctx.getImageData(4, 4, 1, 1).data
@@ -29,7 +29,7 @@ test('renders history and a board with a centered heading over each column', asy
 			points
 		)
 	)
-	expect([compared.width, compared.height]).toEqual([1600, 840])
+	expect([compared.width, compared.height]).toEqual([2560, 1344])
 
 	const titles = ['Happiest', 'Saddest', 'Idiots']
 	const board = await loadImage(
