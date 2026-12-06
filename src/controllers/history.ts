@@ -12,7 +12,7 @@ controller.chatType(['supergroup', 'group']).command('history', async ctx => {
 		mode: 'halfYear'
 	})
 	const chart = await generateChart(userDatasets, averagePoints)
-	await ctx.replyWithPhoto(new InputFile(chart, 'history.png'), {
+	await ctx.replyWithPhoto(new InputFile(chart, 'history.jpg'), {
 		reply_markup: new InlineKeyboard().text(
 			ctx.i18n.t('button.compare'),
 			`compare_${ctx.from.id}`
