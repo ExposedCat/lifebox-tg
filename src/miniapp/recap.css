@@ -1526,8 +1526,7 @@ h1 {
 }
 
 .outro-plus {
-	display: inline-block;
-	transform: translateY(-0.04em);
+	vertical-align: 0.04em;
 	margin-right: -0.03em;
 }
 

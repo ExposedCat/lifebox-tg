@@ -160,7 +160,7 @@ function lightsScreen() {
 		</div>
 		<div class="horizon-bar">
 			<span class="h-date"><strong>Jan – Dec</strong> · ${recap.values.length} days</span>
-			<span class="h-val"><i style="--c:${palette[4]}"></i>Drag sky</span>
+			<span class="h-val"></span>
 		</div>`
 }
 
@@ -322,7 +322,7 @@ function initLights(root) {
 		hoverIdx = -1
 		lastScrubIdx = -1
 		dateEl.innerHTML = `<strong>Jan – Dec</strong> · ${recap.values.length} days`
-		valEl.innerHTML = `<i style="--c:${palette[4]}"></i>Drag sky`
+		valEl.innerHTML = ''
 		draw()
 	}
 

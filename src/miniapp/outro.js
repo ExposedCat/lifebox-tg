@@ -233,13 +233,13 @@ export function playOutro(root, recap, { motion }) {
 			0,
 			cx,
 			cy + h * 0.12,
-			w * 0.56
+			Math.min(w * 0.56, h * 0.42)
 		)
 		floorGlow.addColorStop(0, 'rgba(52, 222, 194, 0.11)')
 		floorGlow.addColorStop(0.55, 'rgba(119, 217, 158, 0.03)')
 		floorGlow.addColorStop(1, 'rgba(8, 11, 17, 0)')
 		ctx.fillStyle = floorGlow
-		ctx.fillRect(0, cy - 40, w, h * 0.45)
+		ctx.fillRect(0, 0, w, h)
 
 		// Delicate rising bokeh embers drawn from the user's real year ratings
 		for (const m of motes) {
