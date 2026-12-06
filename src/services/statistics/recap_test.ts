@@ -1,5 +1,7 @@
 import { expect, setSystemTime, test } from 'bun:test'
 import { createHmac } from 'node:crypto'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { startApi } from '../../init/api.ts'
 import { connectToDb } from '../../init/database.ts'
 import { updateUserDayRate } from '../database/user.crud.ts'
@@ -121,6 +123,30 @@ test('board entrance follows the ranked global top ten, including both extremes'
 		expect(await getsBoardEntrance(db, 10)).toBe(true)
 		expect(await getsBoardEntrance(db, 11)).toBe(false)
 	} finally {
+		await db.destroy()
+	}
+})
+
+test('recap API serves every miniapp module imported by the client', async () => {
+	const db = await connectToDb(':memory:')
+	const server = startApi(db, 0, 'fixture-token')
+	try {
+		const miniappDir = join(import.meta.dir, '../../miniapp')
+		const paths = new Set<string>(['/', '/recap.css', '/recap.js'])
+		for (const file of readdirSync(miniappDir)) {
+			if (!file.endsWith('.js') || file.endsWith('_test.js')) continue
+			const src = readFileSync(join(miniappDir, file), 'utf8')
+			for (const match of src.matchAll(
+				/(?:from|import\()\s*['"]\.\/([^'"]+)['"]/g
+			))
+				paths.add(`/${match[1]}`)
+		}
+		for (const path of paths) {
+			const res = await fetch(new URL(path, server.url), { method: 'HEAD' })
+			expect(res.status, `expected 200 for ${path}`).toBe(200)
+		}
+	} finally {
+		await server.stop(true)
 		await db.destroy()
 	}
 })

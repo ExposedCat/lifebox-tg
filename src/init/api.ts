@@ -15,6 +15,7 @@ const assets = new Map(
 		'/recap.css': 'recap.css',
 		'/recap.js': 'recap.js',
 		'/finale.js': 'finale.js',
+		'/outro.js': 'outro.js',
 		'/aurora.js': 'aurora.js',
 		'/metrics.js': 'metrics.js',
 		'/board-entrance.js': 'board-entrance.js',
