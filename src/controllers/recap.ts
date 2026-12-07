@@ -22,7 +22,7 @@ recapController
 			await ctx.text('state.wrappedEmpty', { year })
 			return
 		}
-		await ctx.reply(`<a href="${WRAPPED_URL}">\u2800</a>`, {
+		await ctx.reply(`<a href="${WRAPPED_URL}">\u2060</a>`, {
 			parse_mode: 'HTML',
 			link_preview_options: {
 				url: WRAPPED_URL,
