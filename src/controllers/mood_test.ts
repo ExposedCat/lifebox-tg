@@ -141,7 +141,7 @@ describe('/mood and /wrapped controllers', () => {
 		expect(calls).toHaveLength(1)
 		expect(calls[0].method).toBe('sendMessage')
 		expect(calls[0].payload.text).toBe(
-			'<a href="https://t.me/Lifebox_Robot/wrapped26">\u200b</a>'
+			'<a href="https://t.me/Lifebox_Robot/wrapped26">\u2800</a>'
 		)
 		expect(calls[0].payload.parse_mode).toBe('HTML')
 		expect(calls[0].payload.link_preview_options).toEqual({
