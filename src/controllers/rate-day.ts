@@ -1,13 +1,19 @@
 import { Composer } from 'grammy'
 
+import { isHumanUser } from '../helpers/telegram.ts'
 import { getPoll } from '../services/database/poll.ts'
 import { updateUserDayRate } from '../services/index.ts'
 import type { CustomContext } from '../types/index.ts'
 
 const controller = new Composer<CustomContext>()
 controller.on('poll_answer', async ctx => {
-	const { user, poll_id: pollId, option_ids: options } = ctx.pollAnswer
-	if (!user) return
+	const {
+		user,
+		voter_chat: voterChat,
+		poll_id: pollId,
+		option_ids: options
+	} = ctx.pollAnswer
+	if (voterChat || !isHumanUser(user)) return
 	if (options.length === 0) {
 		await ctx.db
 			.deleteFrom('day_rates')

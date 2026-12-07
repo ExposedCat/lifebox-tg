@@ -1,4 +1,5 @@
 import { pollCalendar, yearStart } from '../../helpers/calendar.ts'
+import { SERVICE_ACCOUNT_IDS } from '../../helpers/telegram.ts'
 import type { Database } from '../../types/index.ts'
 import { shrunkAverage } from '../database/statistics.ts'
 import { getIdiots } from '../database/user.graph.ts'
@@ -14,7 +15,7 @@ const TRUST_WEEKS = 10
 /** Moving together needs at least this many shared weeks to count at all. */
 const MIN_WEEKS = 4
 // Telegram service accounts that post in groups on someone's behalf.
-const SERVICE_ACCOUNTS = new Set([136817688, 777000, 1087968824])
+const SERVICE_ACCOUNTS = new Set<number>(SERVICE_ACCOUNT_IDS)
 
 type Ratings = Map<number, number>
 

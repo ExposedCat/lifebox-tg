@@ -54,3 +54,64 @@ test('withdrawal removes only this voter and poll and allows a later new vote', 
 		await db.destroy()
 	}
 })
+
+test('ignores votes from channels, bots, and Telegram service accounts', async () => {
+	const db = await connectToDb(':memory:')
+	try {
+		await createPoll(db, { pollId: 'p1', date: new Date() })
+		const dispatch = async (poll_answer: Record<string, unknown>) => {
+			const ctx = new Context(
+				{ update_id: 1, poll_answer } as never,
+				new Api('test'),
+				{} as Context['me']
+			) as CustomContext
+			ctx.db = db
+			await controller.middleware()(ctx, async () => undefined)
+		}
+
+		await dispatch({
+			voter_chat: { id: -100123, type: 'channel', title: 'Some Channel' },
+			poll_id: 'p1',
+			option_ids: [0],
+			option_persistent_ids: []
+		})
+		await dispatch({
+			user: { id: 136817688, is_bot: true, first_name: 'Channel' },
+			poll_id: 'p1',
+			option_ids: [4],
+			option_persistent_ids: []
+		})
+		await dispatch({
+			user: { id: 1087968824, is_bot: true, first_name: 'Group' },
+			poll_id: 'p1',
+			option_ids: [4],
+			option_persistent_ids: []
+		})
+		await dispatch({
+			user: { id: 777000, is_bot: false, first_name: 'Telegram' },
+			poll_id: 'p1',
+			option_ids: [4],
+			option_persistent_ids: []
+		})
+		await dispatch({
+			user: { id: 999999, is_bot: true, first_name: 'RandomBot' },
+			poll_id: 'p1',
+			option_ids: [0],
+			option_persistent_ids: []
+		})
+		await dispatch({
+			user: { id: 42, is_bot: false, first_name: 'Human' },
+			poll_id: 'p1',
+			option_ids: [1],
+			option_persistent_ids: []
+		})
+
+		const votes = await db
+			.selectFrom('day_rates')
+			.select(['user_id', 'value'])
+			.execute()
+		expect(votes).toEqual([{ user_id: 42, value: 1 }])
+	} finally {
+		await db.destroy()
+	}
+})

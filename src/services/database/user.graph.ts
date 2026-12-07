@@ -1,5 +1,6 @@
 import { sql } from 'kysely'
 import { pollCalendar } from '../../helpers/calendar.ts'
+import { SERVICE_ACCOUNT_IDS } from '../../helpers/telegram.ts'
 
 import { mean } from '../../helpers/math.ts'
 import type { Database } from '../../types/index.ts'
@@ -93,6 +94,7 @@ async function boardUsers(
 			sql<number>`SUM(date >= ${since} AND value = -2)`.as('recent_bottom')
 		])
 		.where('value', 'is not', null)
+		.where('user_id', 'not in', [...SERVICE_ACCOUNT_IDS])
 		.groupBy('user_id')
 	if (groupId !== null) {
 		stats = stats.where('user_id', 'in', eb =>
@@ -281,6 +283,7 @@ export async function fetchUserRatesGraph(args: {
 			.select(eb => ['date', eb.fn.avg<number>('value').as('value')])
 			.where('date', '>=', since)
 			.where('value', 'is not', null)
+			.where('user_id', 'not in', [...SERVICE_ACCOUNT_IDS])
 			.groupBy('date')
 			.orderBy('date')
 			.$narrowType<{ date: number }>()

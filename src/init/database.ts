@@ -1,6 +1,7 @@
 import type { Database as BunDatabase } from 'bun:sqlite'
 import { Kysely, sql } from 'kysely'
 
+import { SERVICE_ACCOUNT_IDS } from '../helpers/telegram.ts'
 import type { Database, DatabaseSchema } from '../types/index.ts'
 import { createSqliteDialect, openSqlite } from './sqlite.ts'
 
@@ -173,6 +174,28 @@ async function migrateSchema(database: Database) {
 		.ifNotExists()
 		.on('polls')
 		.column('date')
+		.execute()
+
+	const serviceIds = [...SERVICE_ACCOUNT_IDS]
+	await database
+		.deleteFrom('day_rates')
+		.where('user_id', 'in', serviceIds)
+		.execute()
+	await database
+		.deleteFrom('user_groups')
+		.where('user_id', 'in', serviceIds)
+		.execute()
+	await database
+		.deleteFrom('group_tag_users')
+		.where('user_id', 'in', serviceIds)
+		.execute()
+	await database
+		.deleteFrom('wrapped_profiles')
+		.where('user_id', 'in', serviceIds)
+		.execute()
+	await database
+		.deleteFrom('users')
+		.where('user_id', 'in', serviceIds)
 		.execute()
 }
 

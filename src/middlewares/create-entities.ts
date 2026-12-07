@@ -1,5 +1,6 @@
 import { Composer } from 'grammy'
 
+import { isHumanUser } from '../helpers/telegram.ts'
 import {
 	createGroupIfNotExists,
 	createUserIfNotExists
@@ -27,7 +28,7 @@ middleware
 			await createGroupIfNotExists(db, chat.id, chat.type === 'channel')
 			markSynced(groupKey)
 		}
-		if (from) {
+		if (isHumanUser(from)) {
 			const userKey = `${chat.id}:${from.id}:${from.first_name}:${from.username ?? ''}`
 			if (!synced.has(userKey)) {
 				await createUserIfNotExists(

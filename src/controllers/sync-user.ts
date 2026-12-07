@@ -1,6 +1,7 @@
 import { Composer } from 'grammy'
 
 import { isAdmin } from '../config.ts'
+import { isHumanUser } from '../helpers/telegram.ts'
 import { createUserIfNotExists } from '../services/index.ts'
 import type { CustomContext } from '../types/index.ts'
 
@@ -11,7 +12,7 @@ controller.chatType(['supergroup', 'group']).command('sync', async ctx => {
 	}
 
 	const target = ctx.message.reply_to_message?.from
-	if (!target) {
+	if (!isHumanUser(target)) {
 		await ctx.reply('Reply to a user message with /sync.')
 		return
 	}
