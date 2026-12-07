@@ -3,7 +3,7 @@
  * builds inside, snaps open, and glides downward while your year's name,
  * 4-quadrant score ring, and summary rise cleanly out of the box.
  */
-import { palette, sum } from './metrics.js'
+import { brightestMonth, palette } from './metrics.js'
 import { sound } from './sound.js'
 
 export const RUNES = {
@@ -61,7 +61,6 @@ const monthShort = new Intl.DateTimeFormat('en-US', {
 	month: 'short',
 	timeZone: 'UTC'
 })
-const mean = values => (values.length ? sum(values) / values.length : null)
 const clamp01 = x => Math.max(0, Math.min(1, x))
 const easeOut = t => 1 - (1 - t) ** 3
 const easeInCubic = t => t * t * t
@@ -77,13 +76,10 @@ function summaryFacts(recap) {
 		const [a, b] = recap.stretches[0]
 		items.push([`${b - a + 1}d`, 'Best streak'])
 	}
-	const averages = recap.monthly.map(v => (v.length >= 5 ? mean(v) : null))
-	const top = Math.max(...averages.filter(v => v !== null))
-	if (Number.isFinite(top)) {
+	const best = brightestMonth(recap.monthly)
+	if (best) {
 		items.push([
-			monthShort.format(
-				new Date(Date.UTC(recap.year, averages.indexOf(top), 1))
-			),
+			monthShort.format(new Date(Date.UTC(recap.year, best.month, 1))),
 			'Best month'
 		])
 	} else {

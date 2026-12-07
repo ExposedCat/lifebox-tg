@@ -11,27 +11,19 @@ import { createReplyWithTextFunc, startSendPollJob } from '../services/index.ts'
 import type { Bot, CustomContext, Database } from '../types/index.ts'
 
 const PRIVATE_COMMANDS: BotCommand[] = [
-	{ command: 'start', description: 'Start the bot' },
-	{ command: 'board', description: 'Show the global leaderboards' },
-	{ command: 'wrapped', description: 'Open your yearly Wrapped' }
+	{ command: 'mood', description: 'Your mood chart' },
+	{ command: 'board', description: 'Global leaderboard' },
+	{ command: 'wrapped', description: 'Your yearly Wrapped' }
 ]
 
 const GROUP_COMMANDS: BotCommand[] = [
-	{ command: 'start', description: 'Start the bot' },
-	{ command: 'profile', description: 'Show your profile' },
-	{ command: 'history', description: 'Show your rating history' },
-	{ command: 'board', description: 'Show the leaderboards' },
-	{
-		command: 'life_quality',
-		description: 'Show the group life quality rating'
-	},
-	{
-		command: 'settings',
-		description: "Configure this group's settings",
-		is_ephemeral: true
-	},
-	{ command: 'wrapped', description: 'Open your yearly Wrapped' },
-	{ command: 'explain', description: 'Explain Wrapped metrics' }
+	{ command: 'mood', description: 'Your mood chart' },
+	{ command: 'board', description: 'Chat & global leaderboards' },
+	{ command: 'profile', description: 'Your life quality score' },
+	{ command: 'life_quality', description: 'Chat life quality ranking' },
+	{ command: 'wrapped', description: 'Your yearly Wrapped' },
+	{ command: 'settings', description: 'Group settings', is_ephemeral: true },
+	{ command: 'explain', description: 'How Wrapped is calculated' }
 ]
 
 function extendContext(bot: Bot, database: Database) {
@@ -78,7 +70,7 @@ function setupControllers(bot: Bot, i18n: I18n) {
 	bot.use(handlers.sendCustomPollController(i18n))
 	bot.use(handlers.start)
 	bot.use(handlers.profile)
-	bot.use(handlers.history)
+	bot.use(handlers.mood)
 	bot.use(handlers.boards)
 	bot.use(handlers.syncUser)
 	bot.use(handlers.lifeQuality)

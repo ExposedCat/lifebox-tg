@@ -1,33 +1,34 @@
 {
 	"state": {
-		"started": "Hello, ${username}!\nThis bot is the only one who cares about your life\nSee your /profile\nSee your life quality /history",
-		"wrappedExplanation": "Your recap uses one vote per calendar day. Streaks count consecutive rated days. The brightest stretch is the highest-rated 14-day period with at least 10 votes. Next-day comparisons use consecutive calendar days.",
-		"wrappedEmpty": "You have no rated days in ${year}. Vote in a daily poll to start your history.",
-		"wrapped": "Open your ${year} Wrapped"
+		"startedPrivate": "LifeBox — daily mood polls.\n\n/mood — mood chart\n/board — global leaderboard\n/wrapped — yearly recap",
+		"startedGroup": "LifeBox — daily mood polls.\n\n/mood — mood chart\n/board — leaderboards\n/profile — your score\n/life_quality — chat ranking\n/wrapped — yearly recap\n/settings — group settings",
+		"moodEmpty": "No ratings in the last 6 months. Vote in a daily poll to start.",
+		"wrappedExplanation": "One vote per calendar day. Streaks count consecutive rated days; brightest streak counts consecutive +1/+2 days. Brightest month needs 15+ rated days. Next-day stats use consecutive days. Your type needs 14+ days and blends mood, consistency, steadiness, and bounce-back.",
+		"wrappedEmpty": "No rated days in ${year}. Vote in a daily poll to start."
 	},
 	"board": {
 		"chat": "Chat",
 		"global": "Global",
-		"emptyGlobal": "No rated users found yet."
+		"emptyGlobal": "No rated users yet."
 	},
 	"settings": {
 		"title": "Group settings",
-		"enabled": "Enabled",
-		"disabled": "Disabled",
+		"enabled": "On",
+		"disabled": "Off",
 		"option": {
-			"dailyPolls": "Receive daily polls",
-			"customPolls": "Receive custom polls",
-			"reminder": "Remind me to rate a day"
+			"dailyPolls": "Daily polls",
+			"customPolls": "Custom polls",
+			"reminder": "Daily reminder"
 		},
-		"invalidButton": "This settings button is no longer available. Open /settings again.",
-		"ownMenu": "Open /settings to change your settings.",
-		"saveFailed": "Could not save the setting. Please try again.",
-		"refreshFailed": "Setting saved. Open /settings to see the current state.",
-		"optionAdminOnly": "\"${option}\" can only be changed by the admin."
+		"invalidButton": "Button expired. Open /settings again.",
+		"ownMenu": "Open /settings to change your own settings.",
+		"saveFailed": "Could not save. Try again.",
+		"refreshFailed": "Saved. Open /settings to refresh.",
+		"optionAdminOnly": "\"${option}\" is admin-only."
 	},
 	"fetch": {
-		"profile": "${name} ${icon}\nLife quality: ${lifeQuality} 点\nAverage: ${averageLifeQuality} 点",
-		"rating": "Life quality rating\n\n${userList}\nAverage: ${average} ${label}"
+		"profile": "${name} ${icon}\nLife quality: ${lifeQuality} 点\nChat average: ${averageLifeQuality} 点",
+		"rating": "Life quality\n\n${userList}\nAverage: ${average} ${label}"
 	},
 	"partial": {
 		"icon": {
@@ -38,18 +39,8 @@
 		"label": {
 			"lifeQuality": "点"
 		},
-		"fakeUserTag": "${name}",
 		"userTag": "<a href=\"tg://user?id=${id}\">@${name}</a>",
-		"userLine": "${position}. ${name} - ${value} ${label} ${icon}\n",
-		"userHistoryLine": "${rate}\n",
-		"boolean": {
-			"true": "🟢",
-			"false": "🔴"
-		},
-		"enabled": {
-			"true": "Enabled",
-			"false": "Disabled"
-		}
+		"userLine": "${position}. ${name} - ${value} ${label} ${icon}\n"
 	},
 	"poll": {
 		"channelQuestion": "🌲 Rate today from -2 (awful) to +2 (perfect)",
@@ -70,24 +61,18 @@
 		"compare": "Compare"
 	},
 	"result": {
-		"customPoll": "Custom poll sent to ${success}/${total}/${globalTotal} groups",
-		"resendDone": "Poll re-sent to ${success}/${total} groups",
-		"jobStarted": "Job started…",
-		"jobStartedHere": "Job started for this group…",
-		"waitRecap": "Analyzing your life in 2024, please wait...",
-		"settingChanged": "Setting changed: ${newValue}"
-	},
-	"debug": {
-		"json": "<code>${json}</code>"
+		"customPoll": "Sent to ${success}/${total} groups (${globalTotal} total).",
+		"resendDone": "Sent to ${success}/${total} groups.",
+		"jobStarted": "Sending…",
+		"jobStartedHere": "Sending to this group…"
 	},
 	"error": {
-		"profileNotFound": "E: Profile not found\nTry to send any non-command message?",
-		"invalidCustomPoll": "Poll was not specified",
-		"failedToProxyPoll": "Poll cannot be proxied: ${error}",
-		"noRightsForCustomPoll": "You have no rights to send custom polls",
-		"noRightsForSettings": "You have no rights to change settings",
-		"usersNotFound": "No rated users found in this group.",
-		"chatNotFound": "Chat not found",
-		"cannotCompareSelf": "Your history is already on this graph"
+		"profileNotFound": "No profile yet. Vote in a daily poll or send a message first.",
+		"invalidCustomPoll": "Reply to a poll.",
+		"failedToProxyPoll": "Could not forward poll: ${error}",
+		"noRightsForCustomPoll": "Admin only.",
+		"usersNotFound": "No rated users in this group yet.",
+		"chatNotFound": "Chat not found.",
+		"cannotCompareSelf": "You're already on this chart."
 	}
 }

@@ -232,7 +232,7 @@ describe('/board controller', () => {
 
 		const rich = calls[0].payload.rich_message as InputRichMessage
 		expect(rich.blocks).toEqual([
-			{ type: 'paragraph', text: 'No rated users found in this group.' },
+			{ type: 'paragraph', text: 'No rated users in this group yet.' },
 			{
 				type: 'buttons',
 				buttons: [

@@ -31,7 +31,7 @@ controller
 		)
 		const chart = await generateChart(orderedDatasets, averagePoints)
 		await ctx.editMessageMedia(
-			{ type: 'photo', media: new InputFile(chart, 'history.jpg') },
+			{ type: 'photo', media: new InputFile(chart, 'mood.jpg') },
 			allUserIds.length <= MAX_COMPARED_USERS
 				? {
 						reply_markup: new InlineKeyboard().text(

@@ -1,6 +1,7 @@
 import { finaleScreen, playFinale } from './finale.js'
 import {
 	NO_POLL_DAYS,
+	brightestMonth,
 	buildRecap,
 	distribution,
 	palette,
@@ -718,25 +719,21 @@ function weekdayScreen(kind) {
 function monthScreen() {
 	const counts = recap.monthly.map(values => values.length)
 	const maxCount = Math.max(24, ...counts)
-	const best = recap.monthly.map(values =>
-		values.length ? sum(values) / values.length : Number.NEGATIVE_INFINITY
-	)
-	const top = Math.max(...best)
-	const leader = best.indexOf(top)
+	const brightest = brightestMonth(recap.monthly)
+	const subtitle = brightest
+		? `Brightest month: <strong>${new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(recap.year, brightest.month, 1)))}</strong>, averaging <strong>${signed(Number(brightest.average.toFixed(2)))}</strong>.`
+		: ''
 	return (
-		heading(
-			'Month by month',
-			`Brightest month: <strong>${new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(recap.year, leader, 1)))}</strong>, averaging <strong>${signed(Number(top.toFixed(2)))}</strong>.`
-		) +
+		heading('Month by month', subtitle) +
 		columns(
 			recap.monthly.map((values, i) => ({
 				h: counts[i] / maxCount,
 				segments: distribution(values).map((n, j) => [n, palette[j]]),
 				top: counts[i] || '',
 				label: months[i].slice(0, 1),
-				lead: i === leader
+				lead: brightest?.month === i
 			})),
-			'month'
+			brightest ? 'month has-lead' : 'month'
 		) +
 		legend(false)
 	)

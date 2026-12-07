@@ -136,6 +136,23 @@ export function buildRecap({ year, days, history = [], mate = null }) {
 	}
 }
 
+/** A month needs this many rated days before it can be crowned brightest/best. */
+export const BEST_MONTH_MIN_DAYS = 15
+
+export function brightestMonth(monthly) {
+	let month = -1
+	let average = Number.NEGATIVE_INFINITY
+	for (const [i, values] of monthly.entries()) {
+		if (values.length < BEST_MONTH_MIN_DAYS) continue
+		const avg = sum(values) / values.length
+		if (avg > average) {
+			average = avg
+			month = i
+		}
+	}
+	return month === -1 ? null : { month, average }
+}
+
 /** A year needs this many rated days before it gets a rune. */
 export const RUNE_MIN_DAYS = 14
 

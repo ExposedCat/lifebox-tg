@@ -948,7 +948,7 @@ h1 {
 	filter: drop-shadow(0 0 16px rgba(52, 222, 194, 0.28));
 }
 
-.cols.month .col:not(.lead) .stack-pillar {
+.cols.month.has-lead .col:not(.lead) .stack-pillar {
 	opacity: 0.56;
 }
 

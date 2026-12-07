@@ -1,33 +1,34 @@
 {
 	"state": {
-		"started": "Привет, ${username}!\nЭтот бот - единственный, кому интересно твоя жизнь\nТвой профиль /profile\nТвое качество жизни /history",
-		"wrappedExplanation": "В итогах учитывается одна оценка за календарный день. Серия — это дни с оценками подряд. Лучший период — 14 дней с самой высокой средней оценкой и как минимум 10 голосами. Для сравнения соседних дней нужны оценки за оба дня.",
-		"wrappedEmpty": "У тебя нет оценённых дней за ${year} год. Проголосуй в ежедневном опросе, чтобы начать свою историю.",
-		"wrapped": "Открыть итоги ${year} года"
+		"startedPrivate": "LifeBox — ежедневные опросы настроения.\n\n/mood — график настроения\n/board — общий рейтинг\n/wrapped — итоги года",
+		"startedGroup": "LifeBox — ежедневные опросы настроения.\n\n/mood — график настроения\n/board — рейтинги\n/profile — твой счёт\n/life_quality — рейтинг чата\n/wrapped — итоги года\n/settings — настройки группы",
+		"moodEmpty": "За последние 6 месяцев нет оценок. Проголосуй в ежедневном опросе.",
+		"wrappedExplanation": "Одна оценка за календарный день. Серии — дни с оценками подряд; лучшая серия — дни +1/+2 подряд. Лучший месяц считается от 15 оценённых дней. Сравнение соседних дней — по дням подряд. Тип считается от 14 дней по настроению, регулярности, стабильности и восстановлению.",
+		"wrappedEmpty": "За ${year} год пока нет оценок. Проголосуй в ежедневном опросе."
 	},
 	"board": {
 		"chat": "Чат",
 		"global": "Глобальный",
-		"emptyGlobal": "Пока не найдено пользователей с оценками."
+		"emptyGlobal": "Пока нет пользователей с оценками."
 	},
 	"settings": {
 		"title": "Настройки группы",
-		"enabled": "Включено",
-		"disabled": "Выключено",
+		"enabled": "Вкл",
+		"disabled": "Выкл",
 		"option": {
-			"dailyPolls": "Получать ежедневные опросы",
-			"customPolls": "Получать кастомные опросы",
-			"reminder": "Напоминать мне оценить день"
+			"dailyPolls": "Ежедневные опросы",
+			"customPolls": "Кастомные опросы",
+			"reminder": "Напоминание о голосовании"
 		},
-		"invalidButton": "Эта кнопка больше недоступна. Открой /settings заново.",
-		"ownMenu": "Открой /settings, чтобы изменить свои настройки.",
-		"saveFailed": "Не удалось сохранить настройку. Попробуй ещё раз.",
-		"refreshFailed": "Настройка сохранена. Открой /settings, чтобы увидеть текущее состояние.",
-		"optionAdminOnly": "\"${option}\" может менять только админ."
+		"invalidButton": "Кнопка устарела. Открой /settings заново.",
+		"ownMenu": "Открой /settings, чтобы менять свои настройки.",
+		"saveFailed": "Не удалось сохранить. Попробуй ещё раз.",
+		"refreshFailed": "Сохранено. Открой /settings, чтобы обновить.",
+		"optionAdminOnly": "«${option}» может менять только админ."
 	},
 	"fetch": {
-		"profile": "${name} ${icon}\nКачество жизни: ${lifeQuality} 点\nСреднее: ${averageLifeQuality} 点",
-		"rating": "Рейтинг качества жизни\n\n${userList}\nСреднее: ${average} ${label}"
+		"profile": "${name} ${icon}\nКачество жизни: ${lifeQuality} 点\nСреднее по чату: ${averageLifeQuality} 点",
+		"rating": "Качество жизни\n\n${userList}\nСреднее: ${average} ${label}"
 	},
 	"partial": {
 		"icon": {
@@ -39,20 +40,10 @@
 			"lifeQuality": "点"
 		},
 		"userTag": "<a href=\"tg://user?id=${id}\">@${name}</a>",
-		"fakeUserTag": "${name}",
-		"userLine": "${position}. ${name} - ${value} ${label} ${icon}\n",
-		"userHistoryLine": "${rate}\n",
-		"boolean": {
-			"true": "🟢",
-			"false": "🔴"
-		},
-		"enabled": {
-			"true": "Включено",
-			"false": "Выключено"
-		}
+		"userLine": "${position}. ${name} - ${value} ${label} ${icon}\n"
 	},
 	"poll": {
-		"channelQuestion": "🌲 Оцени сегодняшний день от -2 (ужасный) to +2 (идеальный)",
+		"channelQuestion": "🌲 Оцени сегодняшний день от -2 (ужасный) до +2 (идеальный)",
 		"question": "Оцени сегодняшний день",
 		"option": {
 			"perfect": "+2 (идеальный)",
@@ -70,24 +61,18 @@
 		"compare": "Сравниться"
 	},
 	"result": {
-		"customPoll": "Кастомный опрос отправлен в ${success}/${total} групп",
-		"resendDone": "Опрос переотправлен в ${success}/${total} групп",
-		"jobStarted": "Задание запущено…",
-		"jobStartedHere": "Задание запущено для этой группы…",
-		"waitRecap": "Анализирую качество твоей жизни в 2024, пожалуйста, подожди...",
-		"settingChanged": "Настройка изменена: ${newValue}"
-	},
-	"debug": {
-		"json": "<code>${json}</code>"
+		"customPoll": "Отправлено в ${success}/${total} групп (всего ${globalTotal}).",
+		"resendDone": "Отправлено в ${success}/${total} групп.",
+		"jobStarted": "Отправка…",
+		"jobStartedHere": "Отправка в эту группу…"
 	},
 	"error": {
-		"profileNotFound": "Ошибка: Профиль не найден\nПопробуй написать какое-то сообщение?",
-		"invalidCustomPoll": "Опрос не указан",
-		"failedToProxyPoll": "Опрос не может быть отправлен в прокси-канал: ${error}",
-		"noRightsForCustomPoll": "Тебе не разрешено отправлять кастомные опросы",
-		"noRightsForSettings": "Тебе не разрешено изменять настройки группы",
-		"usersNotFound": "В этой группе не найдено пользователей с оценками.",
-		"chatNotFound": "Группа не найдена",
-		"cannotCompareSelf": "Твоя история уже есть на этом графике"
+		"profileNotFound": "Профиля пока нет. Проголосуй в опросе или напиши сообщение.",
+		"invalidCustomPoll": "Ответь на опрос.",
+		"failedToProxyPoll": "Не удалось переслать опрос: ${error}",
+		"noRightsForCustomPoll": "Только для админа.",
+		"usersNotFound": "В этой группе пока нет пользователей с оценками.",
+		"chatNotFound": "Чат не найден.",
+		"cannotCompareSelf": "Ты уже на этом графике."
 	}
 }

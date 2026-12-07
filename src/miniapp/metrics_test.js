@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { buildRecap, weekdays } from './metrics.js'
+import { brightestMonth, buildRecap, weekdays } from './metrics.js'
 
 const recap = days => buildRecap({ year: 2024, days })
 
@@ -111,4 +111,17 @@ test('a Mood Mate follows the type and precedes the outro', () => {
 	expect(
 		buildRecap({ year: 2024, days: Array(20).fill(1) }).keys.slice(-2)
 	).toEqual(['rune', 'outro'])
+})
+
+test('brightest month only considers months with at least 15 rated days', () => {
+	const monthly = Array.from({ length: 12 }, () => [])
+	monthly[0] = Array(15).fill(0)
+	monthly[9] = Array(20).fill(1)
+	monthly[11] = Array(14).fill(2)
+	expect(brightestMonth(monthly)).toEqual({ month: 9, average: 1 })
+	monthly[11].push(2)
+	expect(brightestMonth(monthly)).toEqual({ month: 11, average: 2 })
+	expect(
+		brightestMonth(Array.from({ length: 12 }, () => Array(14).fill(2)))
+	).toBeNull()
 })
