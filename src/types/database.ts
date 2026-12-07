@@ -63,18 +63,6 @@ type DatabaseSchema = {
 	}
 }
 
-enum ValueState {
-	Low = 'low',
-	Normal = 'normal',
-	High = 'high'
-}
-
-type UserProfile = {
-	name?: string
-	lifeQuality: number
-}
-
 type Database = Kysely<DatabaseSchema>
 
-export type { Group, Poll, UserProfile, Database, DatabaseSchema, DayRate }
-export { ValueState }
+export type { Group, Poll, Database, DatabaseSchema, DayRate }

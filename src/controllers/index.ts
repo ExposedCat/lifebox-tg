@@ -1,5 +1,4 @@
 export { controller as start } from './start.ts'
-export { controller as profile } from './profile.ts'
 export { settingsController as groupSettings } from './group-settings.ts'
 export { controller as botAdded } from './new-member.ts'
 export { controller as rateDate } from './rate-day.ts'

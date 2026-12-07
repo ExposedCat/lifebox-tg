@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 
 import { connectToDb } from '../../init/database.ts'
-import { type Database, ValueState } from '../../types/index.ts'
-import { getValueState } from '../statistics/get-value-state.ts'
+import type { Database } from '../../types/index.ts'
 import { getUserRecap, hasWrappedVotes } from '../statistics/recap.ts'
 import {
 	createGroupIfNotExists,
@@ -10,12 +9,8 @@ import {
 	setGroupTagUser,
 	updateGroupSettings
 } from './group.crud.ts'
-import { getAverageLifeQuality, getUserAverages } from './statistics.ts'
-import {
-	createUserIfNotExists,
-	getUserProfile,
-	updateUserDayRate
-} from './user.crud.ts'
+import { shrunkAverage } from './statistics.ts'
+import { createUserIfNotExists, updateUserDayRate } from './user.crud.ts'
 import { getIdiots, getLifeQualityBoards, longestRun } from './user.graph.ts'
 
 let db: Database
@@ -82,30 +77,12 @@ describe('updateUserDayRate', () => {
 })
 
 describe('life quality', () => {
-	test('a few +2 votes do not outrank a steady regular', async () => {
-		const day = (i: number) => new Date(2025, 0, 1 + i)
-		for (const id of [1, 2, 3])
-			await createUserIfNotExists(db, id, `U${id}`, -1)
-		await createUserIfNotExists(db, 4, 'U4', -2)
-		// U1: three +2 votes. U2: sixty +1 votes. U3: sixty 0 votes.
-		for (let i = 0; i < 3; i++)
-			await updateUserDayRate(db, 1, 'U1', `a${i}`, 2, day(i))
-		for (let i = 0; i < 60; i++) {
-			await updateUserDayRate(db, 2, 'U2', `b${i}`, 1, day(i))
-			await updateUserDayRate(db, 3, 'U3', `c${i}`, 0, day(i))
-		}
-		await updateUserDayRate(db, 4, 'U4', 'd0', -2, day(0))
-		// The group's pooled mood is 66 / 123 ≈ 0.54; each average starts with
-		// 30 votes of it: U1 (6 + 16.1) / 33, U2 (60 + 16.1) / 90, U3 16.1 / 90.
-		expect(await getUserAverages(db, -1)).toEqual([
-			{ userId: 1, name: 'U1', lifeQuality: 0.7 },
-			{ userId: 2, name: 'U2', lifeQuality: 0.8 },
-			{ userId: 3, name: 'U3', lifeQuality: 0.2 }
-		])
-		expect(await getAverageLifeQuality(db, -1)).toBe(0.6)
-		expect(await getAverageLifeQuality(db, -3)).toBe(0)
-		// A profile shows the same shrunk value as the group averages.
-		expect((await getUserProfile(db, 1, -1))?.user.lifeQuality).toBe(0.7)
+	test('a few +2 votes do not outrank a steady regular', () => {
+		const mood = 66 / 123
+		expect(shrunkAverage(6, 3, mood)).toBeLessThan(shrunkAverage(60, 60, mood))
+		expect(Math.round(shrunkAverage(6, 3, mood) * 10) / 10).toBe(0.7)
+		expect(Math.round(shrunkAverage(60, 60, mood) * 10) / 10).toBe(0.8)
+		expect(Math.round(shrunkAverage(0, 60, mood) * 10) / 10).toBe(0.2)
 	})
 })
 
@@ -122,43 +99,6 @@ describe('getUserRecap', () => {
 		expect(recap.days.filter(v => v !== null)).toEqual([2, 1, 0])
 		expect(recap.history).toEqual([{ year: 2024, positive: 0, total: 1 }])
 	})
-})
-
-test('profile and group averages ignore missing votes and agree with each other', async () => {
-	for (const id of [1, 2, 3])
-		await createUserIfNotExists(db, id, `User ${id}`, -1)
-	const values = [[1, null], [-1, 0, 0, 0], [null]]
-	for (const [user, votes] of values.entries()) {
-		await db
-			.insertInto('day_rates')
-			.values(
-				votes.map((value, i) => ({
-					user_id: user + 1,
-					poll_id: `p${i}`,
-					date: 0,
-					rate_index: i,
-					value
-				}))
-			)
-			.execute()
-	}
-	const averages = await getUserAverages(db, -1)
-	const groupAverage = await getAverageLifeQuality(db, -1)
-	// Pooled mood 0: user 1 is 1 / 31, user 2 is −1 / 34, both round to 0.
-	expect(averages.map(it => it.lifeQuality)).toEqual([0, 0])
-	for (const entry of averages) {
-		const profile = await getUserProfile(db, entry.userId, -1)
-		expect(profile?.user.lifeQuality).toBe(entry.lifeQuality)
-		expect(profile?.averageLifeQuality).toBe(groupAverage)
-	}
-	expect(groupAverage).toBe(0)
-})
-
-test('normal rating band includes negative and zero group averages', () => {
-	expect(getValueState(-2, -1)).toBe(ValueState.Low)
-	expect(getValueState(-1, -1)).toBe(ValueState.Normal)
-	expect(getValueState(0, -1)).toBe(ValueState.High)
-	expect(getValueState(0, 0)).toBe(ValueState.Normal)
 })
 
 test('Wrapped uses Prague calendar days for the year, months and autumn streak', async () => {

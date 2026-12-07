@@ -161,7 +161,7 @@ describe('/mood and /wrapped controllers', () => {
 			'See your /mood.\nSee global /board.\n\n❄️ See your 2026 /wrapped'
 		)
 		expect(calls[1].payload.text).toBe(
-			'See your /mood.\nSee chat or global /board.\nOpen your /profile.\nConfigure bot in /settings.\n\n❄️ See your 2026 /wrapped'
+			'See your /mood.\nSee chat or global /board.\nConfigure bot in /settings.\n\n❄️ See your 2026 /wrapped'
 		)
 	})
 })

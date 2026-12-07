@@ -1,13 +1,6 @@
 import { type Canvas, type SKRSContext2D, createCanvas } from '@napi-rs/canvas'
-import type { ChartConfiguration, ChartItem } from 'chart.js'
-import ChartDataLabels, {
-	type Context as DataLabelContext
-} from 'chartjs-plugin-datalabels'
 
 import { POLL_TIME_ZONE } from '../helpers/calendar.ts'
-
-// The datalabels plugin uses Chart.js's CommonJS element classes for instanceof checks.
-const { Chart }: typeof import('chart.js/auto') = require('chart.js/auto')
 
 const FONT_STACK =
 	'"Plus Jakarta Sans", "Liberation Sans", "Noto Sans", "Noto Color Emoji", sans-serif'
@@ -74,6 +67,59 @@ const moodColor = (v: number) => {
 
 const backdropCache = new Map<boolean, Canvas>()
 
+function paintOledBackdrop(
+	ctx: SKRSContext2D,
+	w: number,
+	h: number,
+	warm: boolean
+) {
+	ctx.fillStyle = '#06080d'
+	ctx.fillRect(0, 0, w, h)
+
+	const topLeft = ctx.createRadialGradient(
+		w * 0.18,
+		-h * 0.08,
+		0,
+		w * 0.18,
+		-h * 0.08,
+		w * 0.62
+	)
+	topLeft.addColorStop(0, 'rgba(52, 222, 194, 0.14)')
+	topLeft.addColorStop(0.55, 'rgba(52, 222, 194, 0.03)')
+	topLeft.addColorStop(1, 'rgba(6, 8, 13, 0)')
+	ctx.fillStyle = topLeft
+	ctx.fillRect(0, 0, w, h)
+
+	const topRight = ctx.createRadialGradient(
+		w * 0.88,
+		h * 0.12,
+		0,
+		w * 0.88,
+		h * 0.12,
+		w * 0.54
+	)
+	topRight.addColorStop(0, 'rgba(138, 126, 255, 0.11)')
+	topRight.addColorStop(0.55, 'rgba(138, 126, 255, 0.025)')
+	topRight.addColorStop(1, 'rgba(6, 8, 13, 0)')
+	ctx.fillStyle = topRight
+	ctx.fillRect(0, 0, w, h)
+
+	if (warm) {
+		const bottomWarm = ctx.createRadialGradient(
+			w * 0.25,
+			h * 0.92,
+			0,
+			w * 0.25,
+			h * 0.92,
+			w * 0.48
+		)
+		bottomWarm.addColorStop(0, 'rgba(242, 99, 124, 0.075)')
+		bottomWarm.addColorStop(1, 'rgba(6, 8, 13, 0)')
+		ctx.fillStyle = bottomWarm
+		ctx.fillRect(0, 0, w, h)
+	}
+}
+
 function getHistoryBackdrop(spectrum: boolean): Canvas {
 	const cached = backdropCache.get(spectrum)
 	if (cached) return cached
@@ -81,52 +127,7 @@ function getHistoryBackdrop(spectrum: boolean): Canvas {
 	const canvas = createCanvas(HISTORY_OUT_W, HISTORY_OUT_H)
 	const ctx = canvas.getContext('2d')
 	ctx.scale(HISTORY_SCALE, HISTORY_SCALE)
-
-	ctx.fillStyle = '#06080d'
-	ctx.fillRect(0, 0, HISTORY_W, HISTORY_H)
-
-	const topLeft = ctx.createRadialGradient(
-		HISTORY_W * 0.18,
-		-HISTORY_H * 0.08,
-		0,
-		HISTORY_W * 0.18,
-		-HISTORY_H * 0.08,
-		HISTORY_W * 0.62
-	)
-	topLeft.addColorStop(0, 'rgba(52, 222, 194, 0.14)')
-	topLeft.addColorStop(0.55, 'rgba(52, 222, 194, 0.03)')
-	topLeft.addColorStop(1, 'rgba(6, 8, 13, 0)')
-	ctx.fillStyle = topLeft
-	ctx.fillRect(0, 0, HISTORY_W, HISTORY_H)
-
-	const topRight = ctx.createRadialGradient(
-		HISTORY_W * 0.88,
-		HISTORY_H * 0.12,
-		0,
-		HISTORY_W * 0.88,
-		HISTORY_H * 0.12,
-		HISTORY_W * 0.54
-	)
-	topRight.addColorStop(0, 'rgba(138, 126, 255, 0.11)')
-	topRight.addColorStop(0.55, 'rgba(138, 126, 255, 0.025)')
-	topRight.addColorStop(1, 'rgba(6, 8, 13, 0)')
-	ctx.fillStyle = topRight
-	ctx.fillRect(0, 0, HISTORY_W, HISTORY_H)
-
-	if (spectrum) {
-		const bottomWarm = ctx.createRadialGradient(
-			HISTORY_W * 0.25,
-			HISTORY_H * 0.92,
-			0,
-			HISTORY_W * 0.25,
-			HISTORY_H * 0.92,
-			HISTORY_W * 0.48
-		)
-		bottomWarm.addColorStop(0, 'rgba(242, 99, 124, 0.075)')
-		bottomWarm.addColorStop(1, 'rgba(6, 8, 13, 0)')
-		ctx.fillStyle = bottomWarm
-		ctx.fillRect(0, 0, HISTORY_W, HISTORY_H)
-	}
+	paintOledBackdrop(ctx, HISTORY_W, HISTORY_H, spectrum)
 
 	backdropCache.set(spectrum, canvas)
 	return canvas
@@ -156,23 +157,41 @@ function truncateLabel(value: string, max = 18) {
 	return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : value
 }
 
-async function renderChart<T extends 'line' | 'bar'>(
-	width: number,
-	height: number,
-	config: ChartConfiguration<T>
-) {
-	const canvas = createCanvas(width, height)
-	const ctx = canvas.getContext('2d')
-	const chart = new Chart(canvas as unknown as ChartItem, config)
-	try {
-		// Fill behind the chart so axes and labels stay readable in dark Telegram themes.
-		ctx.globalCompositeOperation = 'destination-over'
-		ctx.fillStyle = '#ffffff'
-		ctx.fillRect(0, 0, width, height)
-		return await canvas.encode('png')
-	} finally {
-		chart.destroy()
+function fitText(ctx: SKRSContext2D, value: string, maxWidth: number) {
+	if (ctx.measureText(value).width <= maxWidth) return value
+	const chars = [...value]
+	while (
+		chars.length > 1 &&
+		ctx.measureText(`${chars.join('')}…`).width > maxWidth
+	) {
+		chars.pop()
 	}
+	return `${chars.join('')}…`
+}
+
+function hexAlpha(hex: string, alpha: number) {
+	const r = Number.parseInt(hex.slice(1, 3), 16)
+	const g = Number.parseInt(hex.slice(3, 5), 16)
+	const b = Number.parseInt(hex.slice(5, 7), 16)
+	return `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
+
+function traceRoundedRect(
+	ctx: SKRSContext2D,
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	r: number
+) {
+	const rr = Math.min(r, w / 2, h / 2)
+	ctx.beginPath()
+	ctx.moveTo(x + rr, y)
+	ctx.arcTo(x + w, y, x + w, y + h, rr)
+	ctx.arcTo(x + w, y + h, x, y + h, rr)
+	ctx.arcTo(x, y + h, x, y, rr)
+	ctx.arcTo(x, y, x + w, y, rr)
+	ctx.closePath()
 }
 
 type Point = { date: Date; value: number }
@@ -180,7 +199,7 @@ type Point = { date: Date; value: number }
 export type Dataset = { userId: number; label: string; points: Point[] }
 
 type BoardChartEntry = { name: string; average: number }
-type BoardChartColumn = {
+export type BoardChartColumn = {
 	title: string
 	entries: BoardChartEntry[]
 }
@@ -496,210 +515,141 @@ async function generateChart(userDatasets: Dataset[], averagePoints: Point[]) {
 	return await canvas.encode('jpeg', 98)
 }
 
+const BOARD_SCALE = 1.6
+const BOARD_ACCENTS: Record<string, string> = {
+	Happiest: '#34dec2',
+	Saddest: '#f2637c',
+	Idiots: '#c98a52'
+}
+
 async function generateBoardsChart(columns: BoardChartColumn[]) {
-	const heatStyle = (average: number) => {
-		if (average <= -1.5)
-			return { fill: '#d98282', text: '#381616', line: '#e2a08e' }
-		if (average <= -0.75)
-			return { fill: '#e2a08e', text: '#3a1d17', line: '#e8c19c' }
-		if (average < -0.1)
-			return { fill: '#e8c19c', text: '#3a2915', line: '#e5d69a' }
-		if (average <= 0.1)
-			return { fill: '#e5d69a', text: '#332b0e', line: '#c7d4a5' }
-		if (average < 0.75)
-			return { fill: '#c7d4a5', text: '#273016', line: '#9fbd9d' }
-		if (average < 1.5)
-			return { fill: '#9fbd9d', text: '#17301b', line: '#79a58a' }
-		return { fill: '#79a58a', text: '#10291a', line: '#608d75' }
-	}
-	const rowCount = Math.max(1, ...columns.map(column => column.entries.length))
-	const truncate = (value: string) => {
-		const characters = [...value]
-		return characters.length > 20
-			? `${characters.slice(0, 19).join('')}…`
-			: value
-	}
-	const datasets = Array.from({ length: rowCount }, (_, datasetIndex) => {
-		const entryIndex = rowCount - 1 - datasetIndex
-		const entries = columns.map(column => column.entries[entryIndex])
-		const positions = entries.map(entry => (entry ? `${entryIndex + 1}.` : ''))
-		const names = entries.map((entry, columnIndex) => {
-			if (entry) return truncate(entry.name)
-			return columns[columnIndex].entries.length === 0 && entryIndex === 0
-				? '—'
-				: ''
-		})
-		const values = entries.map(entry =>
-			entry ? `${entry.average > 0 ? '+' : ''}${entry.average.toFixed(2)}` : ''
-		)
-		const styles = entries.map((entry, columnIndex) =>
-			entry
-				? columnIndex === 2
-					? { fill: '#8b674c', text: '#ffffff', line: '#75533e' }
-					: heatStyle(entry.average)
-				: {
-						fill: 'rgba(0, 0, 0, 0)',
-						text: '#9ca3af',
-						line: 'rgba(0, 0, 0, 0)'
-					}
-		)
-		const poops = entries.map((entry, columnIndex) => {
-			if (!entry || columnIndex !== 2) return []
-			const count = Math.random() < 0.5 ? 2 : 3
-			return Array.from({ length: count }, (_, poopIndex) => {
-				const placeLeft =
-					poopIndex === 0 || (poopIndex === 2 && Math.random() < 0.5)
-				const angle = placeLeft
-					? 174 + Math.random() * 12
-					: -6 + Math.random() * 12
-				return {
-					angle,
-					offset:
-						poopIndex < 2 ? 58 + Math.random() * 14 : 30 + Math.random() * 14,
-					rotation: -12 + Math.random() * 24
-				}
-			})
-		})
+	const visible = columns.filter(
+		column => column.entries.length > 0 || column.title !== 'Idiots'
+	)
+	const active = visible.length ? visible : columns
+	const colCount = active.length
+	const logicalW = colCount === 3 ? 1600 : colCount === 2 ? 1140 : 640
+	const padX = 48
+	const colGap = colCount === 3 ? 44 : 48
+	const colW = (logicalW - padX * 2 - colGap * (colCount - 1)) / colCount
 
-		return {
-			data: columns.map(() => 1),
-			isHeader: false,
-			positions,
-			names,
-			textColors: styles.map(style => style.text),
-			values,
-			poops,
-			backgroundColor: styles.map(style => style.fill),
-			borderColor: styles.map(style => style.line),
-			borderWidth: entries.map(entry =>
-				entry && entryIndex > 0 ? { top: 1, right: 0, bottom: 0, left: 0 } : 0
-			),
-			inflateAmount: 1,
-			borderRadius: entries.map((entry, columnIndex) => {
-				if (!entry) return 0
-				const isTop = entryIndex === 0
-				const isBottom = entryIndex === columns[columnIndex].entries.length - 1
-				return {
-					topLeft: isTop ? 7 : 0,
-					topRight: isTop ? 7 : 0,
-					bottomLeft: isBottom ? 7 : 0,
-					bottomRight: isBottom ? 7 : 0
-				}
-			}),
-			borderSkipped: false as const
-		}
-	})
-	const headerDataset = {
-		data: columns.map(() => 1),
-		isHeader: true,
-		positions: columns.map(() => ''),
-		names: columns.map(column => column.title),
-		textColors: columns.map(() => '#4b5563'),
-		values: columns.map(() => ''),
-		poops: columns.map(() => []),
-		backgroundColor: columns.map(() => 'rgba(0, 0, 0, 0)'),
-		borderColor: columns.map(() => 'rgba(0, 0, 0, 0)'),
-		borderWidth: 0
-	}
+	const rowCount = Math.max(1, ...active.map(column => column.entries.length))
+	const padTop = 44
+	const headerH = 54
+	const rowH = 56
+	const rowGap = 10
+	const padBottom = 44
+	const logicalH =
+		padTop + headerH + rowCount * rowH + (rowCount - 1) * rowGap + padBottom
 
-	const rows = [...datasets, headerDataset]
-	const row = (context: DataLabelContext) => rows[context.datasetIndex]
-	function decoration(index: number) {
-		const item = (ctx: DataLabelContext) =>
-			row(ctx).poops[ctx.dataIndex]?.[index]
-		return {
-			display: (ctx: DataLabelContext) => Boolean(item(ctx)),
-			anchor: 'center' as const,
-			align: (ctx: DataLabelContext) => item(ctx)?.angle ?? 0,
-			offset: (ctx: DataLabelContext) => item(ctx)?.offset ?? 0,
-			rotation: (ctx: DataLabelContext) => (item(ctx)?.rotation ?? 0) + 180,
-			color: 'rgba(255, 246, 225, 0.5)',
-			font: { size: 21, family: 'Noto Color Emoji' },
-			formatter: () => '👍'
+	const outW = Math.round(logicalW * BOARD_SCALE)
+	const outH = Math.round(logicalH * BOARD_SCALE)
+	const canvas = createCanvas(outW, outH)
+	const ctx = canvas.getContext('2d')
+	ctx.scale(BOARD_SCALE, BOARD_SCALE)
+
+	paintOledBackdrop(ctx, logicalW, logicalH, true)
+
+	const bodyBottom =
+		padTop + headerH + rowCount * rowH + (rowCount - 1) * rowGap
+
+	for (let ci = 0; ci < colCount; ci++) {
+		const col = active[ci]
+		const colX = padX + ci * (colW + colGap)
+		const isIdiot = col.title === 'Idiots'
+		const accent = BOARD_ACCENTS[col.title] ?? '#34dec2'
+
+		if (ci > 0) {
+			const divX = colX - colGap / 2
+			ctx.strokeStyle = 'rgba(255, 255, 255, 0.065)'
+			ctx.lineWidth = 1.4
+			ctx.beginPath()
+			ctx.moveTo(divX, padTop)
+			ctx.lineTo(divX, bodyBottom)
+			ctx.stroke()
 		}
-	}
-	return renderChart(1200, Math.max(240, 80 + rowCount * 60), {
-		type: 'bar',
-		plugins: [ChartDataLabels],
-		data: {
-			labels: columns.map(column => column.title),
-			datasets: rows
-		},
-		options: {
-			animation: false,
-			responsive: false,
-			layout: { padding: { left: 28, right: 28, bottom: 16 } },
-			datasets: { bar: { barPercentage: 0.9, categoryPercentage: 0.92 } },
-			plugins: {
-				legend: { display: false },
-				datalabels: {
-					clip: true,
-					labels: {
-						poop1: decoration(0),
-						poop2: decoration(1),
-						poop3: decoration(2),
-						position: {
-							display(context: DataLabelContext) {
-								return !row(context).isHeader
-							},
-							anchor: 'center',
-							align: 180,
-							offset: 123,
-							color(context: DataLabelContext) {
-								return row(context).textColors[context.dataIndex]
-							},
-							font: { size: 16, weight: 'bold' },
-							formatter(_value: number, context: DataLabelContext) {
-								return row(context).positions[context.dataIndex]
-							}
-						},
-						name: {
-							anchor: 'center',
-							align: 'center',
-							color(context: DataLabelContext) {
-								return row(context).textColors[context.dataIndex]
-							},
-							font(context: DataLabelContext) {
-								return row(context).isHeader
-									? { size: 29, weight: 'bold' }
-									: { size: 18, weight: 'bold' }
-							},
-							formatter(_value: number, context: DataLabelContext) {
-								return row(context).names[context.dataIndex]
-							}
-						},
-						value: {
-							display(context: DataLabelContext) {
-								return !row(context).isHeader
-							},
-							anchor: 'center',
-							align: 0,
-							offset: 97,
-							color(context: DataLabelContext) {
-								return row(context).textColors[context.dataIndex]
-							},
-							font: { size: 17, weight: 'bold' },
-							formatter(_value: number, context: DataLabelContext) {
-								return row(context).values[context.dataIndex]
-							}
-						}
-					}
-				}
-			},
-			scales: {
-				x: {
-					stacked: true,
-					display: false
-				},
-				y: {
-					display: false,
-					stacked: true,
-					min: 0,
-					max: rowCount + 1
-				}
+
+		const headerY = padTop + 16
+		ctx.fillStyle = accent
+		ctx.beginPath()
+		ctx.arc(colX + 7, headerY, 6.5, 0, Math.PI * 2)
+		ctx.fill()
+
+		ctx.font = `800 28px ${FONT_STACK}`
+		ctx.fillStyle = '#ffffff'
+		ctx.textAlign = 'left'
+		ctx.textBaseline = 'middle'
+		ctx.fillText(col.title, colX + 24, headerY + 1)
+
+		if (col.entries.length === 0) {
+			ctx.font = `600 23px ${FONT_STACK}`
+			ctx.fillStyle = 'rgba(246, 248, 251, 0.3)'
+			ctx.fillText('—', colX + 16, padTop + headerH + rowH / 2)
+			continue
+		}
+
+		for (let ri = 0; ri < col.entries.length; ri++) {
+			const entry = col.entries[ri]
+			const rowY = padTop + headerH + ri * (rowH + rowGap)
+			const midY = rowY + rowH / 2
+			const vc = isIdiot ? '#c98a52' : moodColor(entry.average)
+			const rightPad = 16
+			const valueX = colX + colW - rightPad
+			let scoreText = ''
+			let scoreW = 36
+			if (!isIdiot) {
+				scoreText = formatSigned(entry.average)
+				ctx.font = `700 22px ${FONT_STACK}`
+				scoreW = ctx.measureText(scoreText).width
 			}
+
+			const maxBarW = Math.max(48, colW - rightPad - scoreW - 18)
+			const fillRatio = Math.max(0.14, Math.min(1, Math.abs(entry.average) / 2))
+			const fillW = Math.round(maxBarW * fillRatio)
+
+			ctx.save()
+			traceRoundedRect(ctx, colX, rowY, colW, rowH, 12)
+			ctx.fillStyle = 'rgba(255, 255, 255, 0.024)'
+			ctx.fill()
+			ctx.clip()
+
+			const grad = ctx.createLinearGradient(colX, rowY, colX + fillW, rowY)
+			grad.addColorStop(0, hexAlpha(vc, 0.21))
+			grad.addColorStop(1, hexAlpha(vc, 0.05))
+			ctx.fillStyle = grad
+			ctx.fillRect(colX, rowY, fillW, rowH)
+
+			ctx.fillStyle = hexAlpha(vc, 0.44)
+			ctx.fillRect(colX + fillW - 2, rowY, 2, rowH)
+			ctx.restore()
+
+			ctx.font = `${ri === 0 ? 800 : 700} 20px ${FONT_STACK}`
+			ctx.fillStyle = ri === 0 ? accent : 'rgba(246, 248, 251, 0.42)'
+			ctx.textAlign = 'left'
+			ctx.textBaseline = 'middle'
+			ctx.fillText(String(ri + 1), colX + 16, midY + 1)
+
+			ctx.textAlign = 'right'
+			if (isIdiot) {
+				ctx.font = `24px ${FONT_STACK}`
+				ctx.fillStyle = '#ffffff'
+				ctx.fillText('💩', valueX, midY + 1)
+			} else {
+				ctx.font = `700 22px ${FONT_STACK}`
+				ctx.fillStyle = vc
+				ctx.fillText(scoreText, valueX, midY + 1)
+			}
+
+			const nameX = colX + 50
+			const maxNameW = Math.max(60, colW - 50 - rightPad - scoreW - 14)
+			ctx.font = `${ri === 0 ? 700 : 600} 23px ${FONT_STACK}`
+			ctx.textAlign = 'left'
+			ctx.fillStyle = ri === 0 ? '#ffffff' : '#f6f8fb'
+			ctx.fillText(fitText(ctx, entry.name, maxNameW), nameX, midY + 1)
 		}
-	})
+	}
+
+	return await canvas.encode('jpeg', 98)
 }
 
 export { generateBoardsChart, generateChart }

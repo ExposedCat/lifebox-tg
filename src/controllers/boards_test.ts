@@ -168,6 +168,10 @@ describe('/board controller', () => {
 				{ text: 'Global', callback_data: 'board:global' }
 			]
 		})
+		expect(renderedColumns[0].map(col => col.title)).toEqual([
+			'Happiest',
+			'Saddest'
+		])
 		expect(renderedColumns[0][0].entries).toEqual([
 			{ name: 'Alice', average: 1 }
 		])

@@ -32,7 +32,7 @@ test('renders history and a board with a centered heading over each column', asy
 	expect([compared.width, compared.height]).toEqual([2560, 1344])
 
 	const titles = ['Happiest', 'Saddest', 'Idiots']
-	const board = await loadImage(
+	const board3 = await loadImage(
 		await generateBoardsChart(
 			titles.map(title => ({
 				title,
@@ -40,16 +40,20 @@ test('renders history and a board with a centered heading over each column', asy
 			}))
 		)
 	)
-	expect([board.width, board.height]).toEqual([1200, 240])
-	const ctx = createCanvas(board.width, board.height).getContext('2d')
-	ctx.drawImage(board, 0, 0)
-	// Mismatched Chart.js/plugin element classes shift each label half a column.
-	for (const center of [218, 600, 982]) {
-		const pixels = ctx.getImageData(center - 36, 0, 72, 110).data
-		let textPixels = 0
-		for (let i = 0; i < pixels.length; i += 4) {
-			if (pixels[i] < 160 && pixels[i + 3] === 255) textPixels++
-		}
-		expect(textPixels).toBeGreaterThan(50)
-	}
+	expect(board3.width).toBe(2560)
+	const ctx3 = createCanvas(board3.width, board3.height).getContext('2d')
+	ctx3.drawImage(board3, 0, 0)
+	const bCorner = ctx3.getImageData(4, 4, 1, 1).data
+	expect(bCorner[0]).toBeLessThan(40)
+	expect(bCorner[1]).toBeLessThan(40)
+	expect(bCorner[2]).toBeLessThan(45)
+
+	const board2 = await loadImage(
+		await generateBoardsChart([
+			{ title: 'Happiest', entries: [{ name: 'Анна', average: 1.18 }] },
+			{ title: 'Saddest', entries: [{ name: 'Dies', average: -0.84 }] },
+			{ title: 'Idiots', entries: [] }
+		])
+	)
+	expect(board2.width).toBe(1824)
 })

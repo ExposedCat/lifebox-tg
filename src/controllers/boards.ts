@@ -6,7 +6,10 @@ import type {
 } from 'grammy/types'
 
 import { APP_ENV } from '../config.ts'
-import { generateBoardsChart } from '../services/charts.ts'
+import {
+	type BoardChartColumn,
+	generateBoardsChart
+} from '../services/charts.ts'
 import type {
 	BoardUser,
 	LifeQualityBoards
@@ -68,16 +71,19 @@ export async function buildBoardMessage(
 			)
 		})
 	} else {
-		const chart = await renderChart([
+		const columns: BoardChartColumn[] = [
 			{ title: 'Happiest', entries: toChartEntries(boards.happiest) },
-			{ title: 'Saddest', entries: toChartEntries(boards.saddest) },
-			{ title: 'Idiots', entries: toChartEntries(boards.idiots) }
-		])
+			{ title: 'Saddest', entries: toChartEntries(boards.saddest) }
+		]
+		if (boards.idiots.length > 0) {
+			columns.push({ title: 'Idiots', entries: toChartEntries(boards.idiots) })
+		}
+		const chart = await renderChart(columns)
 		blocks.push({
 			type: 'photo',
 			photo: {
 				type: 'photo',
-				media: new InputFile(chart, 'boards.png')
+				media: new InputFile(chart, 'boards.jpg')
 			}
 		})
 	}

@@ -1,8 +1,6 @@
 import { sql } from 'kysely'
 
-import type { Database, UserProfile } from '../../types/index.ts'
-import { getValueState } from '../statistics/get-value-state.ts'
-import { getAverageLifeQuality, getUserLifeQuality } from './statistics.ts'
+import type { Database } from '../../types/index.ts'
 
 // Upserts the user, rewriting the name and username only when they actually
 // changed so the hot path (every group message) does not dirty the database.
@@ -117,29 +115,4 @@ export async function updateUserDayRate(
 			})
 			.execute()
 	})
-}
-
-export async function getUserProfile(
-	database: Database,
-	userId: number,
-	localGroupId: number
-) {
-	const row = await database
-		.selectFrom('users')
-		.select('name')
-		.where('user_id', '=', userId)
-		.executeTakeFirst()
-	if (!row) {
-		return null
-	}
-
-	// Shrunk like the group's list, so a few votes do not read as extreme.
-	const user: UserProfile = {
-		name: row.name ?? undefined,
-		lifeQuality: await getUserLifeQuality(database, userId, localGroupId)
-	}
-	const averageLifeQuality = await getAverageLifeQuality(database, localGroupId)
-	const state = getValueState(user.lifeQuality, averageLifeQuality)
-
-	return { user, averageLifeQuality, state }
 }

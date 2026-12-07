@@ -1,7 +1,7 @@
 {
 	"state": {
 		"startedPrivate": "See your /mood.\nSee global /board.\n\n❄️ See your ${year} /wrapped",
-		"startedGroup": "See your /mood.\nSee chat or global /board.\nOpen your /profile.\nConfigure bot in /settings.\n\n❄️ See your ${year} /wrapped",
+		"startedGroup": "See your /mood.\nSee chat or global /board.\nConfigure bot in /settings.\n\n❄️ See your ${year} /wrapped",
 		"moodEmpty": "No ratings in the last 6 months. Vote in a daily poll to start.",
 		"wrappedExplanation": "One vote per calendar day. Streaks count consecutive rated days; brightest streak counts consecutive +1/+2 days. Brightest month needs 15+ rated days. Next-day stats use consecutive days. Your type needs 14+ days and blends mood, consistency, steadiness, and bounce-back.",
 		"wrappedEmpty": "No rated days in ${year}. Vote in a daily poll to start."
@@ -26,15 +26,7 @@
 		"refreshFailed": "Saved. Open /settings to refresh.",
 		"optionAdminOnly": "\"${option}\" is admin-only."
 	},
-	"fetch": {
-		"profile": "${name} ${icon}\nLife quality: ${lifeQuality} 点\nChat average: ${averageLifeQuality} 点"
-	},
 	"partial": {
-		"icon": {
-			"low": "🈵",
-			"normal": "🈶",
-			"high": "🈯️"
-		},
 		"userTag": "<a href=\"tg://user?id=${id}\">@${name}</a>"
 	},
 	"poll": {
@@ -62,7 +54,6 @@
 		"jobStartedHere": "Sending to this group…"
 	},
 	"error": {
-		"profileNotFound": "No profile yet. Vote in a daily poll or send a message first.",
 		"invalidCustomPoll": "Reply to a poll.",
 		"failedToProxyPoll": "Could not forward poll: ${error}",
 		"noRightsForCustomPoll": "Admin only.",

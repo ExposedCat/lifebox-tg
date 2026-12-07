@@ -19,7 +19,6 @@ const PRIVATE_COMMANDS: BotCommand[] = [
 const GROUP_COMMANDS: BotCommand[] = [
 	{ command: 'mood', description: 'Your mood chart' },
 	{ command: 'board', description: 'Chat & global leaderboards' },
-	{ command: 'profile', description: 'Your life quality score' },
 	{ command: 'wrapped', description: 'Your yearly Wrapped' },
 	{ command: 'settings', description: 'Group settings', is_ephemeral: true },
 	{ command: 'explain', description: 'How Wrapped is calculated' }
@@ -68,7 +67,6 @@ function setupControllers(bot: Bot, i18n: I18n) {
 	bot.use(handlers.sendTestDailyPollController(i18n))
 	bot.use(handlers.sendCustomPollController(i18n))
 	bot.use(handlers.start)
-	bot.use(handlers.profile)
 	bot.use(handlers.mood)
 	bot.use(handlers.boards)
 	bot.use(handlers.syncUser)

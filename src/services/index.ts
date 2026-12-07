@@ -8,8 +8,7 @@ export {
 } from './database/group.crud.ts'
 export {
 	createUserIfNotExists,
-	updateUserDayRate,
-	getUserProfile
+	updateUserDayRate
 } from './database/user.crud.ts'
 export {
 	fetchUserRatesGraph,
