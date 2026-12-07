@@ -1,7 +1,7 @@
 {
 	"state": {
-		"startedPrivate": "LifeBox — ежедневные опросы настроения.\n\n/mood — график настроения\n/board — общий рейтинг\n/wrapped — итоги года",
-		"startedGroup": "LifeBox — ежедневные опросы настроения.\n\n/mood — график настроения\n/board — рейтинги\n/profile — твой счёт\n/life_quality — рейтинг чата\n/wrapped — итоги года\n/settings — настройки группы",
+		"startedPrivate": "Посмотри своё настроение в /mood.\nОткрой общий /board.\n\n❄️ Смотри свой ${year} /wrapped",
+		"startedGroup": "Посмотри своё настроение в /mood.\nОткрой рейтинг чата или общий /board.\nОткрой свой /profile.\nНастрой бота в /settings.\n\n❄️ Смотри свой ${year} /wrapped",
 		"moodEmpty": "За последние 6 месяцев нет оценок. Проголосуй в ежедневном опросе.",
 		"wrappedExplanation": "Одна оценка за календарный день. Серии — дни с оценками подряд; лучшая серия — дни +1/+2 подряд. Лучший месяц считается от 15 оценённых дней. Сравнение соседних дней — по дням подряд. Тип считается от 14 дней по настроению, регулярности, стабильности и восстановлению.",
 		"wrappedEmpty": "За ${year} год пока нет оценок. Проголосуй в ежедневном опросе."
@@ -27,8 +27,7 @@
 		"optionAdminOnly": "«${option}» может менять только админ."
 	},
 	"fetch": {
-		"profile": "${name} ${icon}\nКачество жизни: ${lifeQuality} 点\nСреднее по чату: ${averageLifeQuality} 点",
-		"rating": "Качество жизни\n\n${userList}\nСреднее: ${average} ${label}"
+		"profile": "${name} ${icon}\nКачество жизни: ${lifeQuality} 点\nСреднее по чату: ${averageLifeQuality} 点"
 	},
 	"partial": {
 		"icon": {
@@ -36,11 +35,7 @@
 			"normal": "🈶",
 			"high": "🈯️"
 		},
-		"label": {
-			"lifeQuality": "点"
-		},
-		"userTag": "<a href=\"tg://user?id=${id}\">@${name}</a>",
-		"userLine": "${position}. ${name} - ${value} ${label} ${icon}\n"
+		"userTag": "<a href=\"tg://user?id=${id}\">@${name}</a>"
 	},
 	"poll": {
 		"channelQuestion": "🌲 Оцени сегодняшний день от -2 (ужасный) до +2 (идеальный)",

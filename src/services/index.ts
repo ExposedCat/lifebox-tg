@@ -13,10 +13,5 @@ export {
 } from './database/user.crud.ts'
 export {
 	fetchUserRatesGraph,
-	getLifeQualityBoards,
-	getTopLifeUsers
+	getLifeQualityBoards
 } from './database/user.graph.ts'
-
-export { getAverageLifeQuality } from './database/statistics.ts'
-
-export { getValueState } from './statistics/get-value-state.ts'

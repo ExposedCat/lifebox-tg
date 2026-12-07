@@ -16,12 +16,7 @@ import {
 	getUserProfile,
 	updateUserDayRate
 } from './user.crud.ts'
-import {
-	getIdiots,
-	getLifeQualityBoards,
-	getTopLifeUsers,
-	longestRun
-} from './user.graph.ts'
+import { getIdiots, getLifeQualityBoards, longestRun } from './user.graph.ts'
 
 let db: Database
 
@@ -107,12 +102,9 @@ describe('life quality', () => {
 			{ userId: 2, name: 'U2', lifeQuality: 0.8 },
 			{ userId: 3, name: 'U3', lifeQuality: 0.2 }
 		])
-		const top = await getTopLifeUsers(db, -1)
-		expect(top.list.map(user => user.name)).toEqual(['U2', 'U1', 'U3'])
-		expect(top.average).toBe(0.6)
 		expect(await getAverageLifeQuality(db, -1)).toBe(0.6)
 		expect(await getAverageLifeQuality(db, -3)).toBe(0)
-		// A profile shows the same shrunk value as the list.
+		// A profile shows the same shrunk value as the group averages.
 		expect((await getUserProfile(db, 1, -1))?.user.lifeQuality).toBe(0.7)
 	})
 })
@@ -132,7 +124,7 @@ describe('getUserRecap', () => {
 	})
 })
 
-test('profile and ranking ignore missing votes and agree with each other', async () => {
+test('profile and group averages ignore missing votes and agree with each other', async () => {
 	for (const id of [1, 2, 3])
 		await createUserIfNotExists(db, id, `User ${id}`, -1)
 	const values = [[1, null], [-1, 0, 0, 0], [null]]
@@ -150,15 +142,16 @@ test('profile and ranking ignore missing votes and agree with each other', async
 			)
 			.execute()
 	}
-	const top = await getTopLifeUsers(db, -1)
+	const averages = await getUserAverages(db, -1)
+	const groupAverage = await getAverageLifeQuality(db, -1)
 	// Pooled mood 0: user 1 is 1 / 31, user 2 is −1 / 34, both round to 0.
-	expect(top.list.map(it => it.lifeQuality)).toEqual([0, 0])
-	for (const [index, entry] of top.list.entries()) {
-		const profile = await getUserProfile(db, index + 1, -1)
+	expect(averages.map(it => it.lifeQuality)).toEqual([0, 0])
+	for (const entry of averages) {
+		const profile = await getUserProfile(db, entry.userId, -1)
 		expect(profile?.user.lifeQuality).toBe(entry.lifeQuality)
-		expect(profile?.averageLifeQuality).toBe(top.average)
+		expect(profile?.averageLifeQuality).toBe(groupAverage)
 	}
-	expect(top.average).toBe(0)
+	expect(groupAverage).toBe(0)
 })
 
 test('normal rating band includes negative and zero group averages', () => {
@@ -274,12 +267,5 @@ describe('idiots', () => {
 		expect(boards.idiots.map(user => user.userId).toSorted()).toEqual([1, 4, 6])
 		const ranked = [...boards.happiest, ...boards.saddest].map(u => u.userId)
 		for (const id of [1, 4, 6]) expect(ranked).not.toContain(id)
-		// …and out of /life_quality's list.
-		for (const id of [1, 2, 4, 6])
-			await createUserIfNotExists(db, id, `U${id}`, -1)
-		const listed = (await getTopLifeUsers(db, -1, now)).list.map(
-			user => user.name
-		)
-		expect(listed).toEqual(['U2'])
 	})
 })

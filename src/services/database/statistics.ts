@@ -90,7 +90,7 @@ export async function getUserAverages(
 }
 
 /** Mean of the per-user life qualities; 0 when nobody has rated yet. */
-export function averageLifeQuality(users: UserAverage[]) {
+function averageLifeQuality(users: UserAverage[]) {
 	if (users.length === 0) return 0
 	return (
 		Math.round(mean(users.map(user => Math.round(user.lifeQuality * 10)))) / 10

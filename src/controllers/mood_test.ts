@@ -157,11 +157,11 @@ describe('/mood and /wrapped controllers', () => {
 		await bot.handleUpdate(commandUpdate('start', 1, 'private', 1))
 		await bot.handleUpdate(commandUpdate('start', -100, 'supergroup', 1))
 
-		expect(calls[0].payload.text).toContain('/mood')
-		expect(calls[0].payload.text).not.toContain('/profile')
-		expect(calls[0].payload.text).not.toContain('/history')
-		expect(calls[1].payload.text).toContain('/mood')
-		expect(calls[1].payload.text).toContain('/profile')
-		expect(calls[1].payload.text).not.toContain('/history')
+		expect(calls[0].payload.text).toBe(
+			'See your /mood.\nSee global /board.\n\n❄️ See your 2026 /wrapped'
+		)
+		expect(calls[1].payload.text).toBe(
+			'See your /mood.\nSee chat or global /board.\nOpen your /profile.\nConfigure bot in /settings.\n\n❄️ See your 2026 /wrapped'
+		)
 	})
 })

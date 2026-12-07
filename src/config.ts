@@ -32,7 +32,6 @@ export const APP_ENV = {
 	),
 	VALUE_SMALL_PERCENT: requiredNumberEnv('VALUE_SMALL_PERCENT'),
 	VALUE_HIGH_PERCENT: requiredNumberEnv('VALUE_HIGH_PERCENT'),
-	RATING_LIMIT: requiredNumberEnv('RATING_LIMIT'),
 	UNNAMED: requiredEnv('UNNAMED'),
 	PUBLIC_POLLS_CHAT_ID: requiredNumberEnv('PUBLIC_POLLS_CHAT_ID'),
 	PUBLIC_POLLS_CHAT_NAME: requiredEnv('PUBLIC_POLLS_CHAT_NAME')

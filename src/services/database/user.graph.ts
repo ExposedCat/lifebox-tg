@@ -1,15 +1,10 @@
 import { sql } from 'kysely'
-import { APP_ENV } from '../../config.ts'
 import { pollCalendar } from '../../helpers/calendar.ts'
 
 import { mean } from '../../helpers/math.ts'
 import type { Database } from '../../types/index.ts'
 import type { Dataset, Point } from '../charts.ts'
-import {
-	averageLifeQuality,
-	getUserAverages,
-	shrunkAverage
-} from './statistics.ts'
+import { shrunkAverage } from './statistics.ts'
 
 const BOARD_SIZE = 10
 const MIN_BOARD_VOTES = 10
@@ -317,31 +312,4 @@ export async function fetchUserRatesGraph(args: {
 	const averagePoints = smooth(average, step)
 
 	return { userDatasets, averagePoints }
-}
-
-export async function getTopLifeUsers(
-	database: Database,
-	groupId: number,
-	now = new Date()
-) {
-	const [users, idiots] = await Promise.all([
-		getUserAverages(database, groupId),
-		getIdiots(database, null, now)
-	])
-	if (users.length === 0) {
-		return { list: [], average: 0 }
-	}
-	// Idiots (see isIdiot) are left out of the ranking, as on /board.
-	const skip = new Set(idiots.map(user => user.userId))
-	return {
-		list: users
-			.filter(user => !skip.has(user.userId))
-			.toSorted((a, b) => b.lifeQuality - a.lifeQuality)
-			.slice(0, APP_ENV.RATING_LIMIT)
-			.map(user => ({
-				name: user.name ?? undefined,
-				lifeQuality: user.lifeQuality
-			})),
-		average: averageLifeQuality(users)
-	}
 }

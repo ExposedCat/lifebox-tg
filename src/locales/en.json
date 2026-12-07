@@ -1,7 +1,7 @@
 {
 	"state": {
-		"startedPrivate": "LifeBox — daily mood polls.\n\n/mood — mood chart\n/board — global leaderboard\n/wrapped — yearly recap",
-		"startedGroup": "LifeBox — daily mood polls.\n\n/mood — mood chart\n/board — leaderboards\n/profile — your score\n/life_quality — chat ranking\n/wrapped — yearly recap\n/settings — group settings",
+		"startedPrivate": "See your /mood.\nSee global /board.\n\n❄️ See your ${year} /wrapped",
+		"startedGroup": "See your /mood.\nSee chat or global /board.\nOpen your /profile.\nConfigure bot in /settings.\n\n❄️ See your ${year} /wrapped",
 		"moodEmpty": "No ratings in the last 6 months. Vote in a daily poll to start.",
 		"wrappedExplanation": "One vote per calendar day. Streaks count consecutive rated days; brightest streak counts consecutive +1/+2 days. Brightest month needs 15+ rated days. Next-day stats use consecutive days. Your type needs 14+ days and blends mood, consistency, steadiness, and bounce-back.",
 		"wrappedEmpty": "No rated days in ${year}. Vote in a daily poll to start."
@@ -27,8 +27,7 @@
 		"optionAdminOnly": "\"${option}\" is admin-only."
 	},
 	"fetch": {
-		"profile": "${name} ${icon}\nLife quality: ${lifeQuality} 点\nChat average: ${averageLifeQuality} 点",
-		"rating": "Life quality\n\n${userList}\nAverage: ${average} ${label}"
+		"profile": "${name} ${icon}\nLife quality: ${lifeQuality} 点\nChat average: ${averageLifeQuality} 点"
 	},
 	"partial": {
 		"icon": {
@@ -36,11 +35,7 @@
 			"normal": "🈶",
 			"high": "🈯️"
 		},
-		"label": {
-			"lifeQuality": "点"
-		},
-		"userTag": "<a href=\"tg://user?id=${id}\">@${name}</a>",
-		"userLine": "${position}. ${name} - ${value} ${label} ${icon}\n"
+		"userTag": "<a href=\"tg://user?id=${id}\">@${name}</a>"
 	},
 	"poll": {
 		"channelQuestion": "🌲 Rate today from -2 (awful) to +2 (perfect)",

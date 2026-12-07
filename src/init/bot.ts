@@ -20,7 +20,6 @@ const GROUP_COMMANDS: BotCommand[] = [
 	{ command: 'mood', description: 'Your mood chart' },
 	{ command: 'board', description: 'Chat & global leaderboards' },
 	{ command: 'profile', description: 'Your life quality score' },
-	{ command: 'life_quality', description: 'Chat life quality ranking' },
 	{ command: 'wrapped', description: 'Your yearly Wrapped' },
 	{ command: 'settings', description: 'Group settings', is_ephemeral: true },
 	{ command: 'explain', description: 'How Wrapped is calculated' }
@@ -73,7 +72,6 @@ function setupControllers(bot: Bot, i18n: I18n) {
 	bot.use(handlers.mood)
 	bot.use(handlers.boards)
 	bot.use(handlers.syncUser)
-	bot.use(handlers.lifeQuality)
 	bot.use(handlers.recapController)
 	bot.use(handlers.explainRecapController)
 	bot.use(handlers.groupSettings)
