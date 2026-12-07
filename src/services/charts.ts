@@ -3,7 +3,7 @@ import { type Canvas, type SKRSContext2D, createCanvas } from '@napi-rs/canvas'
 import { POLL_TIME_ZONE } from '../helpers/calendar.ts'
 
 const FONT_STACK =
-	'"Plus Jakarta Sans", "Liberation Sans", "Noto Sans", "Noto Color Emoji", sans-serif'
+	'"Plus Jakarta Sans", "Liberation Sans", "Noto Sans", "Noto Sans Math", "Noto Sans Symbols", "Noto Sans Symbols 2", "Noto Sans CJK SC", "Noto Sans CJK JP", "Noto Color Emoji", "Symbola", sans-serif'
 
 const HISTORY_W = 1600
 const HISTORY_H = 840
@@ -63,6 +63,34 @@ const moodColor = (v: number) => {
 	if (v > -0.15) return '#9db4d6'
 	if (v > -0.75) return '#f59b62'
 	return '#f2637c'
+}
+
+const BOARD_MOOD_STOPS: [number, [number, number, number]][] = [
+	[-2.0, [255, 46, 95]],
+	[-1.25, [245, 77, 132]],
+	[-0.8, [223, 102, 184]],
+	[-0.35, [168, 132, 245]],
+	[0.0, [142, 170, 214]],
+	[0.5, [140, 217, 124]],
+	[0.9, [82, 224, 160]],
+	[1.3, [38, 232, 200]],
+	[2.0, [0, 245, 212]]
+]
+
+const boardMoodColor = (v: number) => {
+	const clamped = Math.max(-2, Math.min(2, v))
+	for (let i = 0; i < BOARD_MOOD_STOPS.length - 1; i++) {
+		const [v0, c0] = BOARD_MOOD_STOPS[i]
+		const [v1, c1] = BOARD_MOOD_STOPS[i + 1]
+		if (clamped <= v1) {
+			const t = (clamped - v0) / (v1 - v0)
+			const r = Math.round(c0[0] + (c1[0] - c0[0]) * t)
+			const g = Math.round(c0[1] + (c1[1] - c0[1]) * t)
+			const b = Math.round(c0[2] + (c1[2] - c0[2]) * t)
+			return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`
+		}
+	}
+	return '#00f5d4'
 }
 
 const backdropCache = new Map<boolean, Canvas>()
@@ -517,9 +545,9 @@ async function generateChart(userDatasets: Dataset[], averagePoints: Point[]) {
 
 const BOARD_SCALE = 1.6
 const BOARD_ACCENTS: Record<string, string> = {
-	Happiest: '#34dec2',
-	Saddest: '#f2637c',
-	Idiots: '#c98a52'
+	Happiest: '#26e8c8',
+	Saddest: '#ff3b72',
+	Idiots: '#b57c45'
 }
 
 async function generateBoardsChart(columns: BoardChartColumn[]) {
@@ -592,7 +620,7 @@ async function generateBoardsChart(columns: BoardChartColumn[]) {
 			const entry = col.entries[ri]
 			const rowY = padTop + headerH + ri * (rowH + rowGap)
 			const midY = rowY + rowH / 2
-			const vc = isIdiot ? '#c98a52' : moodColor(entry.average)
+			const vc = isIdiot ? '#b57c45' : boardMoodColor(entry.average)
 			const rightPad = 16
 			const valueX = colX + colW - rightPad
 			let scoreText = ''
@@ -614,12 +642,12 @@ async function generateBoardsChart(columns: BoardChartColumn[]) {
 			ctx.clip()
 
 			const grad = ctx.createLinearGradient(colX, rowY, colX + fillW, rowY)
-			grad.addColorStop(0, hexAlpha(vc, 0.21))
-			grad.addColorStop(1, hexAlpha(vc, 0.05))
+			grad.addColorStop(0, hexAlpha(vc, 0.27))
+			grad.addColorStop(1, hexAlpha(vc, 0.065))
 			ctx.fillStyle = grad
 			ctx.fillRect(colX, rowY, fillW, rowH)
 
-			ctx.fillStyle = hexAlpha(vc, 0.44)
+			ctx.fillStyle = hexAlpha(vc, 0.56)
 			ctx.fillRect(colX + fillW - 2, rowY, 2, rowH)
 			ctx.restore()
 

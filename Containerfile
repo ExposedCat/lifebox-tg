@@ -2,7 +2,8 @@ FROM docker.io/oven/bun:1.4.3
 
 ENV NODE_ENV=production
 
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-liberation fonts-noto-color-emoji \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    fonts-liberation fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji fonts-symbola \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
