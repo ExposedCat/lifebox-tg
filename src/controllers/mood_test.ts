@@ -12,6 +12,7 @@ import {
 import { createReplyWithTextFunc } from '../services/telegram/context.ts'
 import type { CustomContext, Database } from '../types/index.ts'
 import { createMoodController } from './mood.ts'
+import { controller as newMemberController } from './new-member.ts'
 import { recapController } from './recap.ts'
 import { controller as startController } from './start.ts'
 
@@ -76,6 +77,7 @@ async function createTestBot() {
 	bot.use(createMoodController(async () => Buffer.from('jpg-bytes')))
 	bot.use(recapController)
 	bot.use(startController)
+	bot.use(newMemberController)
 
 	return { bot, calls }
 }
@@ -152,16 +154,40 @@ describe('/mood and /wrapped controllers', () => {
 		expect(calls[0].payload.reply_markup).toBeUndefined()
 	})
 
-	test('/start reflects actual commands for DMs vs groups', async () => {
+	test('/start reflects actual commands and source code link for DMs vs groups', async () => {
 		const { bot, calls } = await createTestBot()
 		await bot.handleUpdate(commandUpdate('start', 1, 'private', 1))
 		await bot.handleUpdate(commandUpdate('start', -100, 'supergroup', 1))
+		await bot.handleUpdate({
+			update_id: 2,
+			message: {
+				message_id: 11,
+				date: 1700000000,
+				chat: { id: -100, type: 'supergroup', title: 'Test' },
+				from: { id: 1, is_bot: false, first_name: 'Alice' },
+				new_chat_members: [
+					{
+						id: 999,
+						is_bot: true,
+						first_name: 'LifeBox',
+						username: 'Lifebox_Robot'
+					}
+				]
+			}
+		})
+
+		const sourceLink =
+			'<a href="https://github.com/ExposedCat/lifebox-tg">Source code</a>'
+		const expectedGroupText = `See your /mood.\nSee chat or global /board.\nConfigure bot in /settings.\n\n❄️ See your 2026 /wrapped\n\n${sourceLink}`
 
 		expect(calls[0].payload.text).toBe(
-			'See your /mood.\nSee global /board.\n\n❄️ See your 2026 /wrapped'
+			`See your /mood.\nSee global /board.\n\n❄️ See your 2026 /wrapped\n\n${sourceLink}`
 		)
-		expect(calls[1].payload.text).toBe(
-			'See your /mood.\nSee chat or global /board.\nConfigure bot in /settings.\n\n❄️ See your 2026 /wrapped'
-		)
+		expect(calls[0].payload.parse_mode).toBe('HTML')
+		expect(calls[0].payload.link_preview_options).toEqual({
+			is_disabled: true
+		})
+		expect(calls[1].payload.text).toBe(expectedGroupText)
+		expect(calls[2].payload.text).toBe(expectedGroupText)
 	})
 })
