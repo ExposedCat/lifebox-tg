@@ -33,6 +33,7 @@
 	"poll": {
 		"channelQuestion": "🌲 Rate today from -2 (awful) to +2 (perfect)",
 		"question": "Rate today",
+		"privateDescription": "Only seen to members of this chat",
 		"option": {
 			"perfect": "+2 (perfect)",
 			"one": "+1",

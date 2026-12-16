@@ -77,14 +77,17 @@ test('anonymous voting groups receive unique per-group polls instead of forwards
 	const i18n = new I18n({
 		directory: path.join(import.meta.dir, '../../locales')
 	})
-	const sentTo: number[] = []
+	const sentPolls: { chatId: number; description?: string }[] = []
 	const forwardedTo: number[] = []
 	const remindedChats: number[] = []
 	let nextId = 100
 	api.config.use(async (_prev, method, payload) => {
 		if (method === 'sendPoll') {
-			const chatId = Number((payload as { chat_id: number }).chat_id)
-			sentTo.push(chatId)
+			const { chat_id, description } = payload as {
+				chat_id: number
+				description?: string
+			}
+			sentPolls.push({ chatId: Number(chat_id), description })
 			const id = nextId++
 			return {
 				ok: true,
@@ -113,7 +116,11 @@ test('anonymous voting groups receive unique per-group polls instead of forwards
 		const result = await populatePoll(api, i18n, db)
 		expect(result).toEqual({ totalGroups: 3, success: 3 })
 		expect(forwardedTo).toEqual([-10])
-		expect(sentTo).toEqual([Number(Bun.env.PUBLIC_POLLS_CHAT_ID), -30, -20])
+		expect(sentPolls).toEqual([
+			{ chatId: Number(Bun.env.PUBLIC_POLLS_CHAT_ID), description: undefined },
+			{ chatId: -30, description: 'Only seen to members of this chat' },
+			{ chatId: -20, description: 'Only seen to members of this chat' }
+		])
 		expect(remindedChats).toEqual([-20])
 
 		const polls = await db

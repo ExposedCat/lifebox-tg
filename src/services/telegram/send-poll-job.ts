@@ -42,9 +42,10 @@ export async function sendDailyPoll(args: {
 	api: Api
 	i18n: I18n
 	chatId: number | string
+	description?: string
 	signal?: AbortSignal
 }) {
-	const { api, i18n, chatId } = args
+	const { api, i18n, chatId, description } = args
 	const { poll, message_id: messageId } = await api.sendPoll(
 		chatId,
 		t(i18n, 'poll.question'),
@@ -55,7 +56,10 @@ export async function sendDailyPoll(args: {
 			pollOption('-1', 'bad day', '6334458694331270658'),
 			pollOption('-2', 'horrible news', '6334676346093963090')
 		],
-		{ is_anonymous: false },
+		{
+			is_anonymous: false,
+			...(description !== undefined && { description })
+		},
 		// grammY types this as the Node polyfill, but accepts native signals at runtime.
 		args.signal as Parameters<Api['sendPoll']>[4]
 	)
@@ -231,7 +235,12 @@ async function sendAnonymousPoll(
 	const date = pollCalendar(new Date()).startOf('day').toJSDate()
 	for (let attempt = 1; attempt <= SEND_ATTEMPTS; attempt++) {
 		try {
-			const sent = await sendDailyPoll({ api, i18n, chatId: group.groupId })
+			const sent = await sendDailyPoll({
+				api,
+				i18n,
+				chatId: group.groupId,
+				description: t(i18n, 'poll.privateDescription')
+			})
 			await createPoll(database, { ...sent, date, groupId: group.groupId })
 			await sendRemindersSafely(database, api, i18n, group)
 			return true
