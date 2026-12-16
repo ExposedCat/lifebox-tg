@@ -42,6 +42,13 @@ const OPTIONS: SettingOption[] = [
 			updateGroupSettings(db, group.groupId, { receiveCustomPolls: enabled })
 	},
 	{
+		commandId: 'av',
+		labelKey: 'settings.option.anonymousVoting',
+		isEnabled: group => group.settings.anonymousVoting,
+		set: (db, group, enabled) =>
+			updateGroupSettings(db, group.groupId, { anonymousVoting: enabled })
+	},
+	{
 		commandId: 'rem',
 		labelKey: 'settings.option.reminder',
 		isEnabled: (group, userId) =>

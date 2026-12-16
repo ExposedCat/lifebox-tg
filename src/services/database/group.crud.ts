@@ -11,7 +11,8 @@ function mapGroup(group: GroupRow, tagUsers: { userId: number }[]): Group {
 		settings: {
 			tagUsers,
 			receiveCustomPolls: Boolean(group.receive_custom_polls),
-			receiveDailyPolls: Boolean(group.receive_daily_polls)
+			receiveDailyPolls: Boolean(group.receive_daily_polls),
+			anonymousVoting: Boolean(group.anonymous_voting)
 		}
 	}
 }
@@ -27,7 +28,8 @@ export async function createGroupIfNotExists(
 			group_id: groupId,
 			is_channel: Number(isChannel),
 			receive_custom_polls: 0,
-			receive_daily_polls: 1
+			receive_daily_polls: 1,
+			anonymous_voting: 0
 		})
 		.onConflict(conflict => conflict.column('group_id').doNothing())
 		.execute()
@@ -81,7 +83,7 @@ export async function getGroup(
 
 export type GroupPollSettings = Pick<
 	Group['settings'],
-	'receiveCustomPolls' | 'receiveDailyPolls'
+	'receiveCustomPolls' | 'receiveDailyPolls' | 'anonymousVoting'
 >
 
 export async function updateGroupSettings(
@@ -97,6 +99,9 @@ export async function updateGroupSettings(
 			}),
 			...(changes.receiveDailyPolls !== undefined && {
 				receive_daily_polls: Number(changes.receiveDailyPolls)
+			}),
+			...(changes.anonymousVoting !== undefined && {
+				anonymous_voting: Number(changes.anonymousVoting)
 			})
 		})
 		.where('group_id', '=', groupId)

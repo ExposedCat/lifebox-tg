@@ -1,10 +1,13 @@
-import { sql } from 'kysely'
-import { pollCalendar } from '../../helpers/calendar.ts'
+import { dayNumber } from '../../helpers/calendar.ts'
 import { SERVICE_ACCOUNT_IDS } from '../../helpers/telegram.ts'
 
 import { mean } from '../../helpers/math.ts'
 import type { Database } from '../../types/index.ts'
 import type { Dataset, Point } from '../charts.ts'
+import {
+	ensureAnonymousNames,
+	suppressOverriddenAnonymousRates
+} from './anonymous.ts'
 import { shrunkAverage } from './statistics.ts'
 
 const BOARD_SIZE = 10
@@ -20,6 +23,7 @@ const IDIOT_WINDOW_MONTHS = 12
 
 export type BoardUser = {
 	userId: number
+	isAnonymous: boolean
 	name: string | null
 	average: number
 	rateCount: number
@@ -38,13 +42,6 @@ export type LifeQualityBoards = {
 
 export const isIdiot = (user: BoardUser) =>
 	user.extremeShare > IDIOT_SHARE && user.streak > IDIOT_MIN_STREAK
-
-const dayNumber = (date: number) => {
-	const day = pollCalendar(new Date(date))
-	return Math.round(
-		Date.UTC(day.year, day.month - 1, day.day) / (24 * 60 * 60 * 1000)
-	)
-}
 
 /**
  * The longest run of `extreme`, one rating per calendar day (the latest owns
@@ -70,6 +67,49 @@ export function longestRun(
 	return best
 }
 
+type PersonaRates = {
+	userId: number
+	isAnonymous: boolean
+	rates: { date: number; value: number }[]
+	sum: number
+	lastRate: number
+	recentVotes: number
+	recentTop: number
+	recentBottom: number
+}
+
+function summarizePersona(
+	userId: number,
+	isAnonymous: boolean,
+	rates: { date: number; value: number }[],
+	since: number
+): PersonaRates {
+	let sum = 0
+	let lastRate = Number.NEGATIVE_INFINITY
+	let recentVotes = 0
+	let recentTop = 0
+	let recentBottom = 0
+	for (const rate of rates) {
+		sum += rate.value
+		if (rate.date > lastRate) lastRate = rate.date
+		if (rate.date >= since) {
+			recentVotes++
+			if (rate.value === 2) recentTop++
+			else if (rate.value === -2) recentBottom++
+		}
+	}
+	return {
+		userId,
+		isAnonymous,
+		rates,
+		sum,
+		lastRate,
+		recentVotes,
+		recentTop,
+		recentBottom
+	}
+}
+
 async function boardUsers(
 	database: Database,
 	groupId: number | null,
@@ -80,104 +120,153 @@ async function boardUsers(
 	const windowStart = new Date(now)
 	windowStart.setMonth(windowStart.getMonth() - IDIOT_WINDOW_MONTHS)
 	const since = windowStart.getTime()
-	// Aggregating per user before joining lets SQLite walk day_rates in
-	// primary-key order instead of sorting every rate for the GROUP BY.
-	let stats = database
-		.selectFrom('day_rates')
-		.select(eb => [
-			'user_id',
-			eb.fn.avg<number>('value').as('average'),
-			eb.fn.count<number>('value').as('rate_count'),
-			eb.fn.max<number>('date').as('last_rate'),
-			sql<number>`SUM(date >= ${since})`.as('recent'),
-			sql<number>`SUM(date >= ${since} AND value = 2)`.as('recent_top'),
-			sql<number>`SUM(date >= ${since} AND value = -2)`.as('recent_bottom')
-		])
-		.where('value', 'is not', null)
-		.where('user_id', 'not in', [...SERVICE_ACCOUNT_IDS])
-		.groupBy('user_id')
-	if (groupId !== null) {
-		stats = stats.where('user_id', 'in', eb =>
-			eb
-				.selectFrom('user_groups')
-				.select('user_id')
-				.where('group_id', '=', groupId)
-		)
+	const activeCutoff = halfYearAgo.getTime()
+
+	const [rawRates, memberRows] = await Promise.all([
+		database
+			.selectFrom('day_rates')
+			.leftJoin('polls', 'polls.poll_id', 'day_rates.poll_id')
+			.select([
+				'day_rates.user_id',
+				'day_rates.date',
+				'day_rates.value',
+				'polls.group_id'
+			])
+			.where('day_rates.value', 'is not', null)
+			.where('day_rates.date', 'is not', null)
+			.where('day_rates.user_id', 'not in', [...SERVICE_ACCOUNT_IDS])
+			.orderBy('day_rates.date')
+			.orderBy('day_rates.rate_index')
+			.$narrowType<{ date: number; value: number }>()
+			.execute(),
+		groupId === null
+			? Promise.resolve(null)
+			: database
+					.selectFrom('user_groups')
+					.select('user_id')
+					.where('group_id', '=', groupId)
+					.execute()
+	])
+
+	const groupMembers = memberRows
+		? new Set(memberRows.map(row => row.user_id))
+		: null
+	const effective = suppressOverriddenAnonymousRates(rawRates)
+
+	const publicByUser = new Map<number, { date: number; value: number }[]>()
+	const anonByUser = new Map<
+		number,
+		Map<number, { date: number; value: number }>
+	>()
+	for (const rate of effective) {
+		if (rate.group_id === null) {
+			if (groupMembers && !groupMembers.has(rate.user_id)) continue
+			const list = publicByUser.get(rate.user_id)
+			if (list) list.push({ date: rate.date, value: rate.value })
+			else
+				publicByUser.set(rate.user_id, [{ date: rate.date, value: rate.value }])
+			continue
+		}
+		if (groupId !== null && rate.group_id !== groupId) continue
+		const byDay =
+			anonByUser.get(rate.user_id) ??
+			new Map<number, { date: number; value: number }>()
+		byDay.set(dayNumber(rate.date), { date: rate.date, value: rate.value })
+		anonByUser.set(rate.user_id, byDay)
 	}
-	const rows = await database
-		.selectFrom(stats.as('stats'))
-		.innerJoin('users', 'users.user_id', 'stats.user_id')
-		.select([
-			'users.user_id',
-			'users.name',
-			'stats.average',
-			'stats.rate_count',
-			'stats.recent',
-			'stats.recent_top',
-			'stats.recent_bottom'
-		])
-		.where('stats.rate_count', '>=', MIN_BOARD_VOTES)
-		.where('stats.last_rate', '>=', halfYearAgo.getTime())
-		.execute()
+
+	const personas: PersonaRates[] = []
+	for (const [userId, rates] of publicByUser) {
+		const summary = summarizePersona(userId, false, rates, since)
+		if (
+			summary.rates.length >= MIN_BOARD_VOTES &&
+			summary.lastRate >= activeCutoff
+		) {
+			personas.push(summary)
+		}
+	}
+	for (const [userId, byDay] of anonByUser) {
+		const summary = summarizePersona(userId, true, [...byDay.values()], since)
+		if (
+			summary.rates.length >= MIN_BOARD_VOTES &&
+			summary.lastRate >= activeCutoff
+		) {
+			personas.push(summary)
+		}
+	}
+	if (personas.length === 0) return []
+
+	const publicIds = personas
+		.filter(persona => !persona.isAnonymous)
+		.map(persona => persona.userId)
+	const anonIds = personas
+		.filter(persona => persona.isAnonymous)
+		.map(persona => persona.userId)
+
+	const [publicUsers, anonNames] = await Promise.all([
+		publicIds.length
+			? database
+					.selectFrom('users')
+					.select(['user_id', 'name'])
+					.where('user_id', 'in', publicIds)
+					.execute()
+			: Promise.resolve([]),
+		ensureAnonymousNames(database, anonIds)
+	])
+	const publicNames = new Map(
+		publicUsers.map(user => [user.user_id, user.name])
+	)
 
 	// Rankings use shrunk averages: a handful of votes sits near everyone's
 	// pooled mood instead of topping the happiest or saddest board.
 	let pooledSum = 0,
 		pooledCount = 0
-	for (const row of rows) {
-		pooledSum += Number(row.average) * Number(row.rate_count)
-		pooledCount += Number(row.rate_count)
+	for (const persona of personas) {
+		pooledSum += persona.sum
+		pooledCount += persona.rates.length
 	}
 	const mood = pooledCount ? pooledSum / pooledCount : 0
-	const users = rows.map(row => {
-		const recentVotes = Number(row.recent ?? 0)
-		const top = Number(row.recent_top ?? 0),
-			bottom = Number(row.recent_bottom ?? 0)
+
+	return personas.map(persona => {
+		const rateCount = persona.rates.length
+		const extremeShare = persona.recentVotes
+			? Math.max(persona.recentTop, persona.recentBottom) / persona.recentVotes
+			: 0
+		const extreme = persona.recentTop >= persona.recentBottom ? 2 : -2
+		const streak =
+			extremeShare > IDIOT_SHARE && persona.recentVotes > IDIOT_MIN_STREAK
+				? longestRun(
+						persona.rates.filter(rate => rate.date >= since),
+						extreme
+					)
+				: 0
 		return {
-			userId: row.user_id,
-			name: row.name,
-			average: shrunkAverage(
-				Number(row.average) * Number(row.rate_count),
-				Number(row.rate_count),
-				mood
-			),
-			rateCount: Number(row.rate_count),
-			recentVotes,
-			extremeShare: recentVotes ? Math.max(top, bottom) / recentVotes : 0,
-			extreme: top >= bottom ? 2 : -2,
-			streak: 0
+			userId: persona.userId,
+			isAnonymous: persona.isAnonymous,
+			name: persona.isAnonymous
+				? (anonNames.get(persona.userId) ?? null)
+				: (publicNames.get(persona.userId) ?? null),
+			average: shrunkAverage(persona.sum, rateCount, mood),
+			rateCount,
+			recentVotes: persona.recentVotes,
+			extremeShare,
+			streak
 		}
 	})
-	// Runs only matter for the few who are over 90% on one side.
-	const suspects = users.filter(
-		user =>
-			user.extremeShare > IDIOT_SHARE && user.recentVotes > IDIOT_MIN_STREAK
-	)
-	if (suspects.length) {
-		const rates = await database
-			.selectFrom('day_rates')
-			.select(['user_id', 'date', 'value'])
-			.where(
-				'user_id',
-				'in',
-				suspects.map(user => user.userId)
-			)
-			.where('date', '>=', since)
-			.where('value', 'is not', null)
-			.orderBy('date')
-			.orderBy('rate_index')
-			.$narrowType<{ date: number; value: number }>()
-			.execute()
-		for (const user of suspects)
-			user.streak = longestRun(
-				rates.filter(rate => rate.user_id === user.userId),
-				user.extreme
-			)
-	}
-	return users.map(({ extreme: _, ...user }) => user)
 }
 
-const byUserId = (a: BoardUser, b: BoardUser) => a.userId - b.userId
+const byPersona = (a: BoardUser, b: BoardUser) =>
+	a.userId - b.userId || Number(a.isAnonymous) - Number(b.isAnonymous)
+
+const sortIdiots = (users: BoardUser[]) =>
+	users
+		.filter(isIdiot)
+		.toSorted(
+			(a, b) =>
+				b.extremeShare - a.extremeShare ||
+				b.recentVotes - a.recentVotes ||
+				byPersona(a, b)
+		)
 
 /** Every idiot (see isIdiot), most one-sided first; the board shows the top 10. */
 export async function getIdiots(
@@ -185,14 +274,7 @@ export async function getIdiots(
 	groupId: number | null,
 	now = new Date()
 ) {
-	return (await boardUsers(database, groupId, now))
-		.filter(isIdiot)
-		.toSorted(
-			(a, b) =>
-				b.extremeShare - a.extremeShare ||
-				b.recentVotes - a.recentVotes ||
-				byUserId(a, b)
-		)
+	return sortIdiots(await boardUsers(database, groupId, now))
 }
 
 export async function getLifeQualityBoards(
@@ -204,12 +286,12 @@ export async function getLifeQualityBoards(
 	const rankedUsers = users.filter(user => !isIdiot(user))
 	return {
 		happiest: rankedUsers
-			.toSorted((a, b) => b.average - a.average || byUserId(a, b))
+			.toSorted((a, b) => b.average - a.average || byPersona(a, b))
 			.slice(0, BOARD_SIZE),
 		saddest: rankedUsers
-			.toSorted((a, b) => a.average - b.average || byUserId(a, b))
+			.toSorted((a, b) => a.average - b.average || byPersona(a, b))
 			.slice(0, BOARD_SIZE),
-		idiots: (await getIdiots(database, groupId, now)).slice(0, BOARD_SIZE)
+		idiots: sortIdiots(users).slice(0, BOARD_SIZE)
 	}
 }
 
@@ -261,56 +343,130 @@ export async function fetchUserRatesGraph(args: {
 	const { database, userIds, mode } = args
 	const since = graphStart(mode).getTime()
 
-	const [users, userRates, averages] = await Promise.all([
-		database
-			.selectFrom('users')
-			.select(['user_id', 'name'])
-			.where('user_id', 'in', userIds)
-			.execute(),
+	const [users, rawUserRates, publicVoters, rawAllRates] = await Promise.all([
+		userIds.length
+			? database
+					.selectFrom('users')
+					.select(['user_id', 'name'])
+					.where('user_id', 'in', userIds)
+					.execute()
+			: Promise.resolve([]),
+		userIds.length
+			? database
+					.selectFrom('day_rates')
+					.leftJoin('polls', 'polls.poll_id', 'day_rates.poll_id')
+					.select([
+						'day_rates.user_id',
+						'day_rates.date',
+						'day_rates.value',
+						'polls.group_id'
+					])
+					.where('day_rates.user_id', 'in', userIds)
+					.where('day_rates.date', '>=', since)
+					.where('day_rates.value', 'is not', null)
+					.orderBy('day_rates.date')
+					.orderBy('day_rates.rate_index')
+					.$narrowType<{ date: number; value: number }>()
+					.execute()
+			: Promise.resolve([]),
+		userIds.length
+			? database
+					.selectFrom('day_rates')
+					.leftJoin('polls', 'polls.poll_id', 'day_rates.poll_id')
+					.select('day_rates.user_id')
+					.distinct()
+					.where('day_rates.user_id', 'in', userIds)
+					.where('day_rates.value', 'is not', null)
+					.where('polls.group_id', 'is', null)
+					.execute()
+			: Promise.resolve([]),
 		database
 			.selectFrom('day_rates')
-			.select(['user_id', 'date', 'value'])
-			.where('user_id', 'in', userIds)
-			.where('date', '>=', since)
-			.where('value', 'is not', null)
-			.orderBy('date')
-			.orderBy('rate_index')
+			.leftJoin('polls', 'polls.poll_id', 'day_rates.poll_id')
+			.select([
+				'day_rates.user_id',
+				'day_rates.date',
+				'day_rates.value',
+				'polls.group_id'
+			])
+			.where('day_rates.date', '>=', since)
+			.where('day_rates.value', 'is not', null)
+			.where('day_rates.user_id', 'not in', [...SERVICE_ACCOUNT_IDS])
+			.orderBy('day_rates.date')
+			.orderBy('day_rates.rate_index')
 			.$narrowType<{ date: number; value: number }>()
-			.execute(),
-		// Everyone's mean per poll date, aggregated in SQLite.
-		database
-			.selectFrom('day_rates')
-			.select(eb => ['date', eb.fn.avg<number>('value').as('value')])
-			.where('date', '>=', since)
-			.where('value', 'is not', null)
-			.where('user_id', 'not in', [...SERVICE_ACCOUNT_IDS])
-			.groupBy('date')
-			.orderBy('date')
-			.$narrowType<{ date: number }>()
 			.execute()
 	])
 
-	const ratesByUser = new Map<number, Point[]>()
-	for (const rate of userRates) {
-		const point = { date: new Date(rate.date), value: rate.value }
-		const rates = ratesByUser.get(rate.user_id)
-		if (rates) rates.push(point)
-		else ratesByUser.set(rate.user_id, [point])
+	const effectiveUserRates = suppressOverriddenAnonymousRates(rawUserRates)
+	const ratesByUserDay = new Map<number, Map<number, Point>>()
+	for (const rate of effectiveUserRates) {
+		const byDay = ratesByUserDay.get(rate.user_id) ?? new Map<number, Point>()
+		byDay.set(dayNumber(rate.date), {
+			date: new Date(rate.date),
+			value: rate.value
+		})
+		ratesByUserDay.set(rate.user_id, byDay)
 	}
 
-	const average: Point[] = averages.map(row => ({
-		date: new Date(row.date),
-		value: row.value
-	}))
+	const effectiveAllRates = suppressOverriddenAnonymousRates(rawAllRates)
+	const perUserDay = new Map<
+		string,
+		{ day: number; date: number; value: number }
+	>()
+	for (const rate of effectiveAllRates) {
+		const day = dayNumber(rate.date)
+		perUserDay.set(`${rate.user_id}:${day}`, {
+			day,
+			date: rate.date,
+			value: rate.value
+		})
+	}
+	const dailyTotals = new Map<
+		number,
+		{ date: number; sum: number; count: number }
+	>()
+	for (const entry of perUserDay.values()) {
+		const bucket = dailyTotals.get(entry.day)
+		if (bucket) {
+			bucket.sum += entry.value
+			bucket.count += 1
+		} else {
+			dailyTotals.set(entry.day, {
+				date: entry.date,
+				sum: entry.value,
+				count: 1
+			})
+		}
+	}
+	const average: Point[] = [...dailyTotals]
+		.sort(([a], [b]) => a - b)
+		.map(([, bucket]) => ({
+			date: new Date(bucket.date),
+			value: bucket.sum / bucket.count
+		}))
 	if (average.length === 1) {
 		average.push(average[0])
 	}
 
+	const publicVoterSet = new Set(publicVoters.map(row => row.user_id))
+	const anonOnlyIds = users
+		.filter(
+			user =>
+				!publicVoterSet.has(user.user_id) &&
+				(ratesByUserDay.get(user.user_id)?.size ?? 0) > 0
+		)
+		.map(user => user.user_id)
+	const anonNames = await ensureAnonymousNames(database, anonOnlyIds)
+
 	const step = SMOOTHING_STEP[mode]
 	const userDatasets: Dataset[] = users.map(user => ({
 		userId: user.user_id,
-		label: user.name ?? `User#${user.user_id}`,
-		points: smooth(ratesByUser.get(user.user_id) ?? [], step)
+		label: anonNames.get(user.user_id) ?? user.name ?? `User#${user.user_id}`,
+		points: smooth(
+			[...(ratesByUserDay.get(user.user_id)?.values() ?? [])],
+			step
+		)
 	}))
 	const averagePoints = smooth(average, step)
 

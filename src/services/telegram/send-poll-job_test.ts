@@ -9,9 +9,10 @@ import { pollCalendar } from '../../helpers/calendar.ts'
 import { connectToDb } from '../../init/database.ts'
 import {
 	createGroupIfNotExists,
-	setGroupTagUser
+	setGroupTagUser,
+	updateGroupSettings
 } from '../database/group.crud.ts'
-import { createPoll } from '../database/poll.ts'
+import { createPoll, getDailyPoll } from '../database/poll.ts'
 import { createUserIfNotExists } from '../database/user.crud.ts'
 import { populatePoll } from './send-poll-job.ts'
 
@@ -67,5 +68,74 @@ test('overlapping jobs sharing SQLite reuse one public poll even with an incompl
 	} finally {
 		await Promise.all([db.destroy(), other.destroy()])
 		await rm(dir, { recursive: true })
+	}
+})
+
+test('anonymous voting groups receive unique per-group polls instead of forwards', async () => {
+	const db = await connectToDb(':memory:')
+	const api = new Api('test')
+	const i18n = new I18n({
+		directory: path.join(import.meta.dir, '../../locales')
+	})
+	const sentTo: number[] = []
+	const forwardedTo: number[] = []
+	const remindedChats: number[] = []
+	let nextId = 100
+	api.config.use(async (_prev, method, payload) => {
+		if (method === 'sendPoll') {
+			const chatId = Number((payload as { chat_id: number }).chat_id)
+			sentTo.push(chatId)
+			const id = nextId++
+			return {
+				ok: true,
+				result: { message_id: id, poll: { id: `poll-${id}` } }
+			} as never
+		}
+		if (method === 'forwardMessage') {
+			forwardedTo.push(Number((payload as { chat_id: number }).chat_id))
+			return { ok: true, result: {} } as never
+		}
+		if (method === 'sendMessage') {
+			remindedChats.push(Number((payload as { chat_id: number }).chat_id))
+			return { ok: true, result: {} } as never
+		}
+		return { ok: true, result: {} } as never
+	})
+	try {
+		await createGroupIfNotExists(db, -10)
+		await createGroupIfNotExists(db, -20)
+		await createGroupIfNotExists(db, -30)
+		await updateGroupSettings(db, -20, { anonymousVoting: true })
+		await updateGroupSettings(db, -30, { anonymousVoting: true })
+		await createUserIfNotExists(db, 1, 'Alice', -20)
+		await setGroupTagUser(db, -20, 1, true)
+
+		const result = await populatePoll(api, i18n, db)
+		expect(result).toEqual({ totalGroups: 3, success: 3 })
+		expect(forwardedTo).toEqual([-10])
+		expect(sentTo).toEqual([Number(Bun.env.PUBLIC_POLLS_CHAT_ID), -30, -20])
+		expect(remindedChats).toEqual([-20])
+
+		const polls = await db
+			.selectFrom('polls')
+			.select(['poll_id', 'group_id'])
+			.orderBy('message_id')
+			.execute()
+		expect(polls).toEqual([
+			{ poll_id: 'poll-100', group_id: null },
+			{ poll_id: 'poll-101', group_id: -30 },
+			{ poll_id: 'poll-102', group_id: -20 }
+		])
+
+		const today = pollCalendar(new Date()).startOf('day')
+		const daily = await getDailyPoll(
+			db,
+			today.toJSDate(),
+			today.plus({ days: 1 }).toJSDate()
+		)
+		expect(daily?.pollId).toBe('poll-100')
+		expect(daily?.groupId).toBeUndefined()
+	} finally {
+		await db.destroy()
 	}
 })

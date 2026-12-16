@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from 'bun:test'
 import { connectToDb } from '../../init/database.ts'
+import { createPoll } from '../database/poll.ts'
 import { updateUserDayRate } from '../database/user.crud.ts'
 import { getMoodMate, mateScore } from './mood-mate.ts'
 
@@ -272,6 +273,112 @@ test('the recap API remembers shared photos and serves both avatars through sign
 			expect(await unshared.text()).toBe('3.jpg')
 		} finally {
 			upstream.mockRestore()
+		}
+	} finally {
+		setSystemTime()
+		await server.stop(true)
+		await db.destroy()
+	}
+})
+
+test('anonymous Mood Mates use random names, never serve avatars, and users never match their own anonymous persona', async () => {
+	const { createHmac } = await import('node:crypto')
+	const { startApi } = await import('../../init/api.ts')
+	const { setSystemTime } = await import('bun:test')
+	const db = await connectToDb(':memory:')
+	const token = 'fixture-token'
+	const server = startApi(db, 0, token)
+	try {
+		setSystemTime(new Date('2025-12-01T12:00:00Z'))
+		const pattern = Array.from({ length: 32 }, (_, i) => [0, 1, -1, 0][i % 4])
+		// User 1 votes publicly.
+		await rate(db, 1, 'Viewer', pattern, 'viewer_handle')
+		// User 2 votes exclusively in an anonymous group with the same pattern and has a username & photo.
+		for (const [i, value] of pattern.entries()) {
+			const pollId = `anon-u2-${i}`
+			await createPoll(db, { pollId, date: day(i), groupId: -77 })
+			await updateUserDayRate(
+				db,
+				2,
+				'SecretName',
+				pollId,
+				value,
+				day(i),
+				'secret_handle'
+			)
+		}
+		const sign = (user: object) => {
+			const fields = new URLSearchParams({
+				auth_date: String(Math.floor(Date.now() / 1000)),
+				user: JSON.stringify(user)
+			})
+			const check = Array.from(fields, ([k, v]) => `${k}=${v}`).join('\n')
+			const secret = createHmac('sha256', 'WebAppData').update(token).digest()
+			fields.set(
+				'hash',
+				createHmac('sha256', secret).update(check).digest('hex')
+			)
+			return fields.toString()
+		}
+
+		// User 2 shares a Telegram photo when opening their own Wrapped.
+		await fetch(new URL('/api/recap', server.url), {
+			method: 'POST',
+			body: sign({ id: 2, photo_url: 'https://t.me/i/userpic/320/secret.jpg' })
+		})
+
+		const recapRes = await fetch(new URL('/api/recap', server.url), {
+			method: 'POST',
+			body: sign({ id: 1 })
+		})
+		const payload = (await recapRes.json()) as {
+			mate: Record<string, unknown>
+		}
+		expect(payload.mate).toBeTruthy()
+		expect(payload.mate.name).not.toBe('SecretName')
+		expect(payload.mate.name).not.toBe('@secret_handle')
+		expect(payload.mate.userId).toBeUndefined()
+		expect(payload.mate.isAnonymous).toBeUndefined()
+
+		// Anonymous mate must never serve an avatar (404, no upstream fetch).
+		const matePhoto = await fetch(new URL('/api/mate-photo', server.url), {
+			method: 'POST',
+			body: sign({ id: 1 })
+		})
+		expect(matePhoto.status).toBe(404)
+
+		// A user with both public and anonymous votes never matches their own anonymous persona.
+		const soloDb = await connectToDb(':memory:')
+		try {
+			for (let i = 0; i < 32; i++) {
+				await updateUserDayRate(
+					soloDb,
+					10,
+					'Solo',
+					`pub-${i}`,
+					pattern[i],
+					new Date(Date.UTC(2025, 0, 1 + i * 5, 12))
+				)
+				const anonDate = new Date(Date.UTC(2025, 0, 2 + i * 5, 12))
+				await createPoll(soloDb, {
+					pollId: `anon-${i}`,
+					date: anonDate,
+					groupId: -88
+				})
+				await updateUserDayRate(
+					soloDb,
+					10,
+					'Solo',
+					`anon-${i}`,
+					pattern[i],
+					anonDate
+				)
+			}
+			expect(
+				await getMoodMate(soloDb, 10, 2025, new Date('2025-12-01T12:00:00Z'))
+			).toBeNull()
+		} finally {
+			await soloDb.destroy()
 		}
 	} finally {
 		setSystemTime()

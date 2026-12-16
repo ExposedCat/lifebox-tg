@@ -1,6 +1,7 @@
 import { APP_ENV } from '../../config.ts'
 import { pollCalendar, yearStart } from '../../helpers/calendar.ts'
 import type { Database } from '../../types/index.ts'
+import { suppressOverriddenAnonymousRates } from '../database/anonymous.ts'
 import { getLifeQualityBoards } from '../database/user.graph.ts'
 
 export function wrappedYear(now = new Date()) {
@@ -11,10 +12,10 @@ export function wrappedYear(now = new Date()) {
 function votes(database: Database, userId: number, since: Date, until: Date) {
 	return database
 		.selectFrom('day_rates')
-		.where('user_id', '=', userId)
-		.where('date', '>=', since.getTime())
-		.where('date', '<', until.getTime())
-		.where('value', 'in', [-2, -1, 0, 1, 2])
+		.where('day_rates.user_id', '=', userId)
+		.where('day_rates.date', '>=', since.getTime())
+		.where('day_rates.date', '<', until.getTime())
+		.where('day_rates.value', 'in', [-2, -1, 0, 1, 2])
 }
 
 export async function getsBoardEntrance(database: Database, userId: number) {
@@ -53,11 +54,18 @@ export async function getUserRecap(
 		: yearStart(year + 1)
 	const first = Math.min(FIRST_HISTORY_YEAR, year)
 	const rows = await votes(database, userId, yearStart(first), end)
-		.select(['date', 'value'])
-		.orderBy('date')
-		.orderBy('rate_index')
+		.leftJoin('polls', 'polls.poll_id', 'day_rates.poll_id')
+		.select([
+			'day_rates.user_id',
+			'day_rates.date',
+			'day_rates.value',
+			'polls.group_id'
+		])
+		.orderBy('day_rates.date')
+		.orderBy('day_rates.rate_index')
 		.$narrowType<{ date: number; value: number }>()
 		.execute()
+	const effective = suppressOverriddenAnonymousRates(rows)
 	const days: (number | null)[] = Array(
 		inProgress ? today.ordinal : pollCalendar(yearStart(year)).daysInYear
 	).fill(null)
@@ -65,7 +73,7 @@ export async function getUserRecap(
 	const cutoff = (past: number) =>
 		inProgress ? today.set({ year: past }).ordinal : 366
 	const previous = new Map<number, Map<number, number>>()
-	for (const { date, value } of rows) {
+	for (const { date, value } of effective) {
 		const day = pollCalendar(new Date(date))
 		// In historical duplicate polls the latest rated entry owns the day.
 		if (day.year === year) days[day.ordinal - 1] = value

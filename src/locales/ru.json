@@ -18,6 +18,7 @@
 		"option": {
 			"dailyPolls": "Ежедневные опросы",
 			"customPolls": "Кастомные опросы",
+			"anonymousVoting": "Анонимное голосование",
 			"reminder": "Напоминание о голосовании"
 		},
 		"invalidButton": "Кнопка устарела. Открой /settings заново.",

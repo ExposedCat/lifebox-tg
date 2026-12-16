@@ -109,6 +109,9 @@ async function migrateSchema(database: Database) {
 		.addColumn('is_channel', 'integer', column => column.notNull())
 		.addColumn('receive_custom_polls', 'integer', column => column.notNull())
 		.addColumn('receive_daily_polls', 'integer', column => column.notNull())
+		.addColumn('anonymous_voting', 'integer', column =>
+			column.notNull().defaultTo(0)
+		)
 		.addCheckConstraint('groups_is_channel_boolean', sql`is_channel IN (0, 1)`)
 		.addCheckConstraint(
 			'groups_receive_custom_polls_boolean',
@@ -118,7 +121,22 @@ async function migrateSchema(database: Database) {
 			'groups_receive_daily_polls_boolean',
 			sql`receive_daily_polls IN (0, 1)`
 		)
+		.addCheckConstraint(
+			'groups_anonymous_voting_boolean',
+			sql`anonymous_voting IN (0, 1)`
+		)
 		.execute()
+
+	const anonymousVotingColumn = await sql<{ found: number }>`
+		SELECT 1 AS found FROM pragma_table_info('groups') WHERE name = 'anonymous_voting'
+	`.execute(database)
+	if (!anonymousVotingColumn.rows.length) {
+		await sql`
+			ALTER TABLE groups
+			ADD COLUMN anonymous_voting INTEGER NOT NULL DEFAULT 0
+			CHECK (anonymous_voting IN (0, 1))
+		`.execute(database)
+	}
 
 	await database.schema
 		.createTable('group_tag_users')
@@ -158,7 +176,17 @@ async function migrateSchema(database: Database) {
 		.addColumn('poll_id', 'text', column => column.primaryKey())
 		.addColumn('message_id', 'integer')
 		.addColumn('date', 'integer', column => column.notNull())
+		.addColumn('group_id', 'integer')
 		.execute()
+
+	const pollGroupColumn = await sql<{ found: number }>`
+		SELECT 1 AS found FROM pragma_table_info('polls') WHERE name = 'group_id'
+	`.execute(database)
+	if (!pollGroupColumn.rows.length)
+		await database.schema
+			.alterTable('polls')
+			.addColumn('group_id', 'integer')
+			.execute()
 
 	// The viewer's own photo link, remembered when they open Wrapped so their
 	// Mood Mates can show it.
@@ -167,6 +195,20 @@ async function migrateSchema(database: Database) {
 		.ifNotExists()
 		.addColumn('user_id', 'integer', column => column.primaryKey())
 		.addColumn('photo_url', 'text')
+		.execute()
+
+	await database.schema
+		.createTable('anonymous_profiles')
+		.ifNotExists()
+		.addColumn('user_id', 'integer', column => column.primaryKey())
+		.addColumn('name', 'text', column => column.notNull().unique())
+		.addForeignKeyConstraint(
+			'anonymous_profiles_user_id_fk',
+			['user_id'],
+			'users',
+			['user_id'],
+			constraint => constraint.onDelete('cascade')
+		)
 		.execute()
 
 	await database.schema
@@ -191,6 +233,10 @@ async function migrateSchema(database: Database) {
 		.execute()
 	await database
 		.deleteFrom('wrapped_profiles')
+		.where('user_id', 'in', serviceIds)
+		.execute()
+	await database
+		.deleteFrom('anonymous_profiles')
 		.where('user_id', 'in', serviceIds)
 		.execute()
 	await database

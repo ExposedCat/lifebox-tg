@@ -59,10 +59,14 @@ export function startApi(database: Database, port: number, token: string) {
 			try {
 				if (path !== '/api/recap') {
 					const own = path === '/api/viewer-photo'
+					const mate = own
+						? null
+						: await getMoodMate(database, userId, wrappedYear(now), now)
 					const owner = own
 						? userId
-						: (await getMoodMate(database, userId, wrappedYear(now), now))
-								?.userId
+						: mate && !mate.isAnonymous
+							? mate.userId
+							: undefined
 					const avatar = owner
 						? await userAvatar(
 								database,
@@ -84,7 +88,11 @@ export function startApi(database: Database, port: number, token: string) {
 					rememberPhoto(database, userId, profile.photoUrl)
 				])
 				// The mate's id stays on the server; the photo comes from /api/mate-photo.
-				const { userId: _, ...shownMate } = mate ?? { userId: 0 }
+				const {
+					userId: _,
+					isAnonymous: __,
+					...shownMate
+				} = mate ?? { userId: 0, isAnonymous: false }
 				return Response.json(
 					{
 						...recap,

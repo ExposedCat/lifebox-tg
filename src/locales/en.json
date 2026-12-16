@@ -18,6 +18,7 @@
 		"option": {
 			"dailyPolls": "Daily polls",
 			"customPolls": "Custom polls",
+			"anonymousVoting": "Anonymous voting",
 			"reminder": "Daily reminder"
 		},
 		"invalidButton": "Button expired. Open /settings again.",

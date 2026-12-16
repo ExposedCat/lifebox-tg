@@ -115,3 +115,51 @@ test('ignores votes from channels, bots, and Telegram service accounts', async (
 		await db.destroy()
 	}
 })
+
+test('anonymous poll answers allocate a persistent random name and withdrawing public vote restores local vote', async () => {
+	const db = await connectToDb(':memory:')
+	async function answer(id: number, poll: string, options: number[]) {
+		const ctx = new Context(
+			{
+				update_id: 1,
+				poll_answer: {
+					user: { id, is_bot: false, first_name: 'Alice', username: 'alice' },
+					poll_id: poll,
+					option_ids: options,
+					option_persistent_ids: []
+				}
+			},
+			new Api('test'),
+			{} as Context['me']
+		) as CustomContext
+		ctx.db = db
+		await controller.middleware()(ctx, async () => undefined)
+	}
+	try {
+		const date = new Date('2026-06-01T12:00:00Z')
+		await createPoll(db, { pollId: 'anon-1', date, groupId: -50 })
+		await createPoll(db, { pollId: 'pub-1', date })
+
+		await answer(7, 'anon-1', [4])
+		const profile = await db
+			.selectFrom('anonymous_profiles')
+			.selectAll()
+			.where('user_id', '=', 7)
+			.executeTakeFirst()
+		expect(profile?.name).toBeTruthy()
+		expect(profile?.name).not.toBe('Alice')
+
+		await answer(7, 'pub-1', [0])
+		const { getUserRecap } = await import('../services/statistics/recap.ts')
+		expect(
+			(await getUserRecap(db, 7, 2026, date)).days.filter(v => v !== null)
+		).toEqual([2])
+
+		await answer(7, 'pub-1', [])
+		expect(
+			(await getUserRecap(db, 7, 2026, date)).days.filter(v => v !== null)
+		).toEqual([-2])
+	} finally {
+		await db.destroy()
+	}
+})

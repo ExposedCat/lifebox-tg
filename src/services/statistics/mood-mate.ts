@@ -1,6 +1,10 @@
 import { pollCalendar, yearStart } from '../../helpers/calendar.ts'
 import { SERVICE_ACCOUNT_IDS } from '../../helpers/telegram.ts'
 import type { Database } from '../../types/index.ts'
+import {
+	ensureAnonymousNames,
+	suppressOverriddenAnonymousRates
+} from '../database/anonymous.ts'
 import { shrunkAverage } from '../database/statistics.ts'
 import { getIdiots } from '../database/user.graph.ts'
 
@@ -21,6 +25,7 @@ type Ratings = Map<number, number>
 
 export type MoodMate = {
 	userId: number
+	isAnonymous: boolean
 	name: string
 	days: number
 	average: number
@@ -108,95 +113,161 @@ export async function getMoodMate(
 			: yearStart(year + 1)
 	const rows = await database
 		.selectFrom('day_rates')
-		.select(['user_id', 'date', 'value'])
-		.where('date', '>=', yearStart(year).getTime())
-		.where('date', '<', end.getTime())
-		.where('value', 'in', [-2, -1, 0, 1, 2])
-		.orderBy('date')
-		.orderBy('rate_index')
+		.leftJoin('polls', 'polls.poll_id', 'day_rates.poll_id')
+		.select([
+			'day_rates.user_id',
+			'day_rates.date',
+			'day_rates.value',
+			'polls.group_id'
+		])
+		.where('day_rates.date', '>=', yearStart(year).getTime())
+		.where('day_rates.date', '<', end.getTime())
+		.where('day_rates.value', 'in', [-2, -1, 0, 1, 2])
+		.orderBy('day_rates.date')
+		.orderBy('day_rates.rate_index')
 		.$narrowType<{ date: number; value: number }>()
 		.execute()
-	const people = new Map<number, Ratings>()
-	for (const { user_id, date, value } of rows) {
-		const ratings = people.get(user_id) ?? new Map<number, number>()
+	const effective = suppressOverriddenAnonymousRates(rows)
+	const publicByUser = new Map<number, Ratings>()
+	const anonByUser = new Map<number, Ratings>()
+	for (const { user_id, date, value, group_id } of effective) {
+		const target = group_id === null ? publicByUser : anonByUser
+		const ratings = target.get(user_id) ?? new Map<number, number>()
 		// The latest rating of a calendar day owns it, as in the recap.
 		ratings.set(pollCalendar(new Date(date)).ordinal, value)
-		people.set(user_id, ratings)
+		target.set(user_id, ratings)
 	}
-	const mine = people.get(userId)
+
+	const mine = new Map<number, number>()
+	for (const [ordinal, value] of anonByUser.get(userId) ?? [])
+		mine.set(ordinal, value)
+	for (const [ordinal, value] of publicByUser.get(userId) ?? [])
+		mine.set(ordinal, value)
 	// Feeling the same at the same time needs enough of your own days to see.
-	if (!mine || mine.size < MATE_MIN_DAYS) return null
+	if (mine.size < MATE_MIN_DAYS) return null
+
 	const first = pollCalendar(yearStart(year))
 	const monthOf = (ordinal: number) => first.plus({ days: ordinal - 1 }).month
 
+	type Persona = {
+		key: string
+		userId: number
+		isAnonymous: boolean
+		ratings: Ratings
+	}
+	const personas: Persona[] = []
+	for (const [id, ratings] of publicByUser) {
+		personas.push({ key: `p:${id}`, userId: id, isAnonymous: false, ratings })
+	}
+	for (const [id, ratings] of anonByUser) {
+		personas.push({ key: `a:${id}`, userId: id, isAnonymous: true, ratings })
+	}
+
 	// Idiots (see isIdiot) can still have a mate, but never be one.
-	const idiots = new Set(
-		(await getIdiots(database, null, now)).map(entry => entry.userId)
+	const idiotKeys = new Set(
+		(await getIdiots(database, null, now)).map(
+			entry => `${entry.isAnonymous ? 'a' : 'p'}:${entry.userId}`
+		)
 	)
-	const regulars = [...people].filter(
-		([id, ratings]) =>
-			ratings.size >= MATE_TARGET_MIN_DAYS &&
-			new Set([...ratings.keys()].map(monthOf)).size >= MATE_MIN_MONTHS &&
-			!SERVICE_ACCOUNTS.has(id) &&
-			!idiots.has(id)
+	const regulars = personas.filter(
+		persona =>
+			persona.ratings.size >= MATE_TARGET_MIN_DAYS &&
+			new Set([...persona.ratings.keys()].map(monthOf)).size >=
+				MATE_MIN_MONTHS &&
+			!SERVICE_ACCOUNTS.has(persona.userId) &&
+			!idiotKeys.has(persona.key)
 	)
 	if (!regulars.length) return null
-	const ids = regulars.map(([id]) => id)
-	const named = await database
-		.selectFrom('users')
-		.select(['user_id', 'name', 'username'])
-		.where('user_id', 'in', ids)
-		.execute()
-	// People show as @username when they have one, else by first name.
-	const names = new Map(
-		named
-			.filter(row => row.name?.trim() && row.name.trim() !== 'Channel')
-			.map(row => [
-				row.user_id,
-				row.username ? `@${row.username}` : (row.name as string).trim()
-			])
-	)
-	const eligible = regulars.filter(([id]) => names.has(id))
+
+	const publicIds = regulars
+		.filter(persona => !persona.isAnonymous)
+		.map(persona => persona.userId)
+	const anonIds = regulars
+		.filter(persona => persona.isAnonymous)
+		.map(persona => persona.userId)
+
+	const [named, anonNames] = await Promise.all([
+		publicIds.length
+			? database
+					.selectFrom('users')
+					.select(['user_id', 'name', 'username'])
+					.where('user_id', 'in', publicIds)
+					.execute()
+			: Promise.resolve([]),
+		ensureAnonymousNames(database, anonIds)
+	])
+	// Public people show as @username when they have one, else by first name;
+	// anonymous personas always show by their random anonymous name.
+	const names = new Map<string, string>()
+	for (const row of named) {
+		if (row.name?.trim() && row.name.trim() !== 'Channel') {
+			names.set(
+				`p:${row.user_id}`,
+				row.username ? `@${row.username}` : row.name.trim()
+			)
+		}
+	}
+	for (const [id, anonName] of anonNames) {
+		names.set(`a:${id}`, anonName)
+	}
+	const eligible = regulars.filter(persona => names.has(persona.key))
 
 	// Usual levels are shrunk averages, as everywhere else: a few votes sit
 	// near the group's mood until there are enough of them to say otherwise.
 	let groupSum = 0
-	for (const { value } of rows) groupSum += value
-	const groupMean = rows.length ? groupSum / rows.length : 0
+	let groupCount = 0
+	for (const persona of personas) {
+		for (const value of persona.ratings.values()) {
+			groupSum += value
+			groupCount++
+		}
+	}
+	const groupMean = groupCount ? groupSum / groupCount : 0
 	const level = (ratings: Ratings) => {
 		let sum = 0
 		for (const value of ratings.values()) sum += value
 		return shrunkAverage(sum, ratings.size, groupMean)
 	}
-	const weekly = new Map<number, Map<number, number>>()
-	const weeksOf = (id: number) => {
-		if (!weekly.has(id)) weekly.set(id, weeklyMoods(people.get(id) as Ratings))
-		return weekly.get(id) as Map<number, number>
+	const weekly = new Map<string, Map<number, number>>()
+	const weeksOf = (key: string, ratings: Ratings) => {
+		const cached = weekly.get(key)
+		if (cached) return cached
+		const computed = weeklyMoods(ratings)
+		weekly.set(key, computed)
+		return computed
 	}
 
 	// Anyone's mate, worked out the same way for the viewer and for their mate.
-	const pick = (who: number) => {
-		const ratings = people.get(who) as Ratings
+	const pick = (whoKey: string, ratings: Ratings, excludeUserId: number) => {
 		const ownLevel = level(ratings)
-		let found: ({ id: number } & ReturnType<typeof mateScore>) | null = null
-		for (const [id, other] of eligible) {
-			if (id === who) continue
-			const match = mateScore(weeksOf(who), weeksOf(id), ownLevel, level(other))
+		const ownWeeks = weeksOf(whoKey, ratings)
+		let found: ({ persona: Persona } & ReturnType<typeof mateScore>) | null =
+			null
+		for (const candidate of eligible) {
+			if (candidate.userId === excludeUserId) continue
+			const match = mateScore(
+				ownWeeks,
+				weeksOf(candidate.key, candidate.ratings),
+				ownLevel,
+				level(candidate.ratings)
+			)
 			if (
 				!found ||
 				match.score > found.score ||
 				(match.score === found.score && match.weeks > found.weeks)
 			)
-				found = { id, ...match }
+				found = { persona: candidate, ...match }
 		}
 		return found
 	}
-	const best = pick(userId)
+	const best = pick(`viewer:${userId}`, mine, userId)
 	if (!best) return null
 	// Rare: they picked each other.
-	const mutual = pick(best.id)?.id === userId
+	const mutual =
+		pick(best.persona.key, best.persona.ratings, best.persona.userId)?.persona
+			.userId === userId
 
-	const theirs = people.get(best.id) as Ratings
+	const theirs = best.persona.ratings
 	let shared = 0,
 		same = 0,
 		bothBad = 0,
@@ -217,8 +288,9 @@ export async function getMoodMate(
 	}
 	const round = (x: number) => Math.round(x * 100) / 100
 	return {
-		userId: best.id,
-		name: names.get(best.id) as string,
+		userId: best.persona.userId,
+		isAnonymous: best.persona.isAnonymous,
+		name: names.get(best.persona.key) as string,
 		days: theirs.size,
 		average: round(sum / theirs.size),
 		mix: mixOf(theirs),

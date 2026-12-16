@@ -7,6 +7,7 @@ type Group = {
 		tagUsers: { userId: number }[]
 		receiveCustomPolls: boolean
 		receiveDailyPolls: boolean
+		anonymousVoting: boolean
 	}
 }
 
@@ -14,6 +15,7 @@ type Poll = {
 	pollId: string
 	messageId?: number
 	date: Date
+	groupId?: number
 }
 
 type DayRate = {
@@ -45,6 +47,7 @@ type DatabaseSchema = {
 		is_channel: number
 		receive_custom_polls: number
 		receive_daily_polls: number
+		anonymous_voting: number
 	}
 	group_tag_users: {
 		group_id: number
@@ -56,10 +59,15 @@ type DatabaseSchema = {
 		poll_id: string
 		message_id: number | null
 		date: number
+		group_id: number | null
 	}
 	wrapped_profiles: {
 		user_id: number
 		photo_url: string | null
+	}
+	anonymous_profiles: {
+		user_id: number
+		name: string
 	}
 }
 

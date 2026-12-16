@@ -1,6 +1,7 @@
 import { Composer } from 'grammy'
 
 import { isHumanUser } from '../helpers/telegram.ts'
+import { ensureAnonymousNames } from '../services/database/anonymous.ts'
 import { getPoll } from '../services/database/poll.ts'
 import { updateUserDayRate } from '../services/index.ts'
 import type { CustomContext } from '../types/index.ts'
@@ -25,7 +26,7 @@ controller.on('poll_answer', async ctx => {
 	const value = [2, 1, 0, -1, -2][options[0]]
 	if (value === undefined) return
 	const poll = await getPoll(ctx.db, pollId)
-	if (poll)
+	if (poll) {
 		await updateUserDayRate(
 			ctx.db,
 			user.id,
@@ -35,6 +36,10 @@ controller.on('poll_answer', async ctx => {
 			poll.date,
 			user.username ?? null
 		)
+		if (poll.groupId !== undefined) {
+			await ensureAnonymousNames(ctx.db, [user.id])
+		}
+	}
 })
 
 export { controller }

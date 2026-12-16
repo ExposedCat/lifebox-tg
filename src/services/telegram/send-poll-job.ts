@@ -105,6 +105,15 @@ export async function resendPoll(args: {
 	}
 
 	await api.forwardMessage(group.groupId, firstGroupId, messageId)
+	await sendRemindersSafely(database, api, i18n, group)
+}
+
+async function sendRemindersSafely(
+	database: Database,
+	api: Api,
+	i18n: I18n,
+	group: Group
+) {
 	try {
 		await sendReminders(database, api, i18n, group)
 	} catch (error) {
@@ -213,7 +222,30 @@ async function publishDailyPoll(
 	return null
 }
 
-/** Forwards today's poll to one group; resolves to whether it was delivered. */
+async function sendAnonymousPoll(
+	api: Api,
+	i18n: I18n,
+	database: Database,
+	group: Group
+) {
+	const date = pollCalendar(new Date()).startOf('day').toJSDate()
+	for (let attempt = 1; attempt <= SEND_ATTEMPTS; attempt++) {
+		try {
+			const sent = await sendDailyPoll({ api, i18n, chatId: group.groupId })
+			await createPoll(database, { ...sent, date, groupId: group.groupId })
+			await sendRemindersSafely(database, api, i18n, group)
+			return true
+		} catch (error) {
+			if (!isChatNotFoundError(error)) return false
+		}
+	}
+	console.error(
+		`Job | Can't post poll to ${group.groupId}: chat not found after ${SEND_ATTEMPTS} attempts`
+	)
+	return false
+}
+
+/** Delivers today's poll to one group; resolves to whether it was delivered. */
 export async function sendPoll(
 	api: Api,
 	i18n: I18n,
@@ -221,6 +253,10 @@ export async function sendPoll(
 	group: Group,
 	pollMessageId?: number
 ) {
+	if (group.settings.anonymousVoting && !group.isChannel) {
+		return sendAnonymousPoll(api, i18n, database, group)
+	}
+
 	const messageId = pollMessageId ?? (await initializePoll(api, i18n, database))
 	if (!messageId) {
 		console.error("Job | Can't post poll: today's poll is unavailable")
@@ -253,9 +289,6 @@ export async function populatePoll(api: Api, i18n: I18n, database: Database) {
 	let totalGroups = 0
 	let success = 0
 	const messageId = await initializePoll(api, i18n, database)
-	if (messageId === null) {
-		return { totalGroups, success }
-	}
 	for (const group of await fetchGroups(database)) {
 		if (
 			group.groupId === APP_ENV.PUBLIC_POLLS_CHAT_ID ||
@@ -263,8 +296,11 @@ export async function populatePoll(api: Api, i18n: I18n, database: Database) {
 		) {
 			continue
 		}
+		if (!group.settings.anonymousVoting && messageId === null) {
+			continue
+		}
 		totalGroups += 1
-		if (await sendPoll(api, i18n, database, group, messageId)) {
+		if (await sendPoll(api, i18n, database, group, messageId ?? undefined)) {
 			success += 1
 		}
 	}

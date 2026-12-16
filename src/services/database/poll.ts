@@ -4,7 +4,8 @@ function mapPoll(poll: DatabaseSchema['polls']): Poll {
 	return {
 		pollId: poll.poll_id,
 		messageId: poll.message_id ?? undefined,
-		date: new Date(poll.date)
+		date: new Date(poll.date),
+		groupId: poll.group_id ?? undefined
 	}
 }
 
@@ -31,6 +32,7 @@ export async function getDailyPoll(
 		.where('date', '>=', since.getTime())
 		.where('date', '<', to.getTime())
 		.where('message_id', '>', 0)
+		.where('group_id', 'is', null)
 		.orderBy('message_id')
 		.limit(1)
 		.executeTakeFirst()
@@ -43,7 +45,8 @@ export async function createPoll(database: Database, poll: Poll) {
 		.values({
 			poll_id: poll.pollId,
 			message_id: poll.messageId ?? null,
-			date: poll.date.getTime()
+			date: poll.date.getTime(),
+			group_id: poll.groupId ?? null
 		})
 		.execute()
 }

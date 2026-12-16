@@ -18,6 +18,7 @@
 		"option": {
 			"dailyPolls": "Щоденні опитування",
 			"customPolls": "Кастомні опитування",
+			"anonymousVoting": "Анонімне голосування",
 			"reminder": "Нагадування про голосування"
 		},
 		"invalidButton": "Кнопка застаріла. Відкрий /settings знову.",
