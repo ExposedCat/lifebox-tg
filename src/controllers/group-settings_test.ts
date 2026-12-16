@@ -130,7 +130,7 @@ describe('/settings anonymous voting', () => {
 
 		await bot.handleUpdate(commandUpdate(-100, memberId, '/settings'))
 		const initial = calls[0].payload.rich_message as InputRichMessage
-		expect(initial.html).toContain('Anonymous voting')
+		expect(initial.html).toContain('Private polls')
 		expect(initial.html).toContain(`settings:av:on:${memberId}`)
 		expect(initial.html).not.toContain('Daily polls')
 
@@ -161,7 +161,7 @@ describe('/settings anonymous voting', () => {
 		const rich = calls[0].payload.rich_message as InputRichMessage
 		expect(rich.html).toContain('Daily polls')
 		expect(rich.html).toContain('Custom polls')
-		expect(rich.html).toContain('Anonymous voting')
+		expect(rich.html).toContain('Private polls')
 		expect(rich.html).toContain('Daily reminder')
 	})
 })
