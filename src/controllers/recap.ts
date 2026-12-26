@@ -1,13 +1,12 @@
 import { Composer } from 'grammy'
 
+import { WRAPPED_URL } from '../config.ts'
 import {
 	getsBoardEntrance,
 	hasWrappedVotes,
 	wrappedYear
 } from '../services/statistics/recap.ts'
 import type { CustomContext } from '../types/index.ts'
-
-const WRAPPED_URL = 'https://t.me/Lifebox_Robot/wrapped26'
 
 // The Wrapped itself lives in the mini app, which reads the recap from the API.
 const recapController = new Composer<CustomContext>()

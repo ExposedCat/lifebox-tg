@@ -4,7 +4,7 @@ import { type Api, GrammyError } from 'grammy'
 import type { InputPollOption } from 'grammy/types'
 import cron from 'node-schedule'
 
-import { APP_ENV } from '../../config.ts'
+import { APP_ENV, WRAPPED_URL } from '../../config.ts'
 import { POLL_TIME_ZONE, pollCalendar } from '../../helpers/calendar.ts'
 import { escapeHtml } from '../../helpers/html.ts'
 import type { Database, Group } from '../../types/index.ts'
@@ -16,6 +16,7 @@ import { getUserNames } from '../database/user.names.ts'
 const WORD_JOINER = '⁠'
 const INITIAL_POLL_ATTEMPTS = 10
 const SEND_ATTEMPTS = 6
+const WRAPPED_DESCRIPTION = `<a href="${WRAPPED_URL}">Wrapped 2026</a>`
 
 const t = (i18n: I18n, key: string, data?: Record<string, unknown>) =>
 	i18n.t(APP_ENV.POLL_LANG, key, data)
@@ -46,19 +47,23 @@ export async function sendDailyPoll(args: {
 	signal?: AbortSignal
 }) {
 	const { api, i18n, chatId, description } = args
+	const pollDescription = description
+		? `${escapeHtml(description)}\n${WRAPPED_DESCRIPTION}`
+		: WRAPPED_DESCRIPTION
 	const { poll, message_id: messageId } = await api.sendPoll(
 		chatId,
 		t(i18n, 'poll.question'),
 		[
-			pollOption('+2', 'amazing news', '6334732769079330250'),
-			pollOption('+1', 'great day', '6334334234768967026'),
-			pollOption(`${WORD_JOINER}  0`, 'usual day', '6334831862564783755'),
-			pollOption('-1', 'bad day', '6334458694331270658'),
-			pollOption('-2', 'horrible news', '6334676346093963090')
+			pollOption('+2', 'best ever', '6334732769079330250'),
+			pollOption('+1', 'great', '6334334234768967026'),
+			pollOption(`${WORD_JOINER}  0`, 'usual', '6334831862564783755'),
+			pollOption('-1', 'bad', '6334458694331270658'),
+			pollOption('-2', 'worst possible', '6334676346093963090')
 		],
 		{
 			is_anonymous: false,
-			...(description !== undefined && { description })
+			description: pollDescription,
+			description_parse_mode: 'HTML'
 		},
 		// grammY types this as the Node polyfill, but accepts native signals at runtime.
 		args.signal as Parameters<Api['sendPoll']>[4]

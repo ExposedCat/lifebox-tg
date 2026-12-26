@@ -19,6 +19,8 @@ function optionalNumberEnv(name: string, fallback: number): number {
 	return Bun.env[name] === undefined ? fallback : requiredNumberEnv(name)
 }
 
+export const WRAPPED_URL = 'https://t.me/Lifebox_Robot/wrapped26'
+
 export const APP_ENV = {
 	TOKEN: requiredEnv('TOKEN'),
 	SQLITE_PATH: Bun.env.SQLITE_PATH || 'telegram-bot.sqlite',
